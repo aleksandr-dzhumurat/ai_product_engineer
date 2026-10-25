@@ -1,0 +1,7 @@
+numpy>=1.26,<3
+pyarrow>=18.1,<24
+torch>=2.2,<3
+sentence-transformers>=3.0,<6
+huggingface-hub>=0.24,<2
+# Optional, only for loading the exported files via Hugging Face Datasets:
+datasets>=3.0,<5

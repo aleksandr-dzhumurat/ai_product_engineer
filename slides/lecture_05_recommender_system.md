@@ -2,17 +2,391 @@
 
 [![Recommender Systems](http://img.youtube.com/vi/fEbwRMnviqA/0.jpg)](http://www.youtube.com/watch?v=fEbwRMnviqA "Recommender Systems")
 
-[Jupyter Notebook](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_03_sys_design_01_recommendation_system.ipynb)
-[Colab notebook](https://drive.google.com/file/d/1z8K06ZiYKPFhOgNkPZX5eCiM7jGvzN-n/view?usp=sharing)
+## Ноутбуки и порядок практики
+
+| Шаг | Ноутбук | Что разбираем |
+| --- | --- | --- |
+| 1 | [Основы рекомендаций: KNN, скрытые факторы и метрики](../jupyter_notebooks/vol_03_sys_design_01_recommendation_system.ipynb) | Матрица взаимодействий, соседство по истории просмотров, SVD и оценка рекомендаций |
+| 2 | [Домашняя работа: KNN, item-to-item и ALS](../jupyter_notebooks/vol_03_sys_design_01_recommendation_system_hw.ipynb) | Самостоятельное обучение рекомендателей и расчёт precision, recall, precision@5 |
+| 3 | [Коллаборативные рекомендации и бейзлайны](../jupyter_notebooks/vol_03_sys_design_02_recommendation_system_collaborative.ipynb) | CSR-матрица, ALS, случайные и популярные рекомендации, сравнение на отложенной истории |
+| 4 | [Рекомендации в e-commerce: признаки, retrieval и ranking](../jupyter_notebooks/vol_03_sys_design_03_recommendation_system_ecom.ipynb) | TF-IDF, модель релевантности, поиск кандидатов через ZincSearch и RAG; обсуждение финального ранжирования |
+
+Дополнительно: [Colab-версия вводного ноутбука](https://drive.google.com/file/d/1z8K06ZiYKPFhOgNkPZX5eCiM7jGvzN-n/view?usp=sharing).
 
 [slides](https://docs.google.com/presentation/d/1_pbTCGMs1Vfnoqe2GroLUnvKFE5uPKI_x87OVdXHH_I/edit?usp=sharing)
 
-Вопросы для самопроверки
+## План лекции и таймкоды
 
-* Основы рекомендательных систем: бизнес-применение
-* Content-based vs collaborative systems
-* -
-* -
+Конспект составлен по записи длительностью **1 ч 5 мин 31 с** и приложенному плану глав. Таймкоды относятся к записи. Уточнения к формулам и демонстрационному коду приведены отдельно от пересказа; Python-файлы и вычислительные ячейки ноутбука здесь не изменяются.
+
+| Начало | Раздел |
+| --- | --- |
+| 00:00 | Вступление и план лекции |
+| 01:51 | Зачем нужны рекомендательные системы |
+| 06:18 | Персональные рекомендации и похожие товары |
+| 08:16 | Коллаборативная и контентная фильтрация |
+| 14:11 | Бизнес-цели и выбор обратной связи |
+| 16:52 | Практика: просмотры и модель kNN |
+| 21:01 | Разреженная матрица «пользователь — контент» |
+| 27:15 | Разбиение данных для обучения и проверки |
+| 30:09 | Рекомендации ближайших соседей |
+| 36:00 | Матричная факторизация |
+| 42:40 | Продуктовые метрики и RMSE |
+| 45:47 | Метрики ранжирования и top-K |
+| 48:51 | Разнообразие и продвижение новинок |
+| 51:08 | Архитектура: от данных до выдачи |
+| 58:28 | Переход к бандитам и холодному старту — [отдельная лекция](lecture_03_multi_armed_bandits.md#от-рекомендаций-к-бандитам-5828--10531) |
+
+После занятия вы сможете сформулировать цель рекомендаций, подготовить матрицу взаимодействий, объяснить kNN и скрытые факторы, выбрать способ проверки и проследить путь от исторических данных до ответа API.
+
+---
+
+## 1. Зачем нужны рекомендации `[01:51 – 06:18]`
+
+Рекомендательная система — сервис, который помогает выбрать небольшое число подходящих объектов из большого каталога. Объектом, или **item**, может быть фильм, ресторан, товар, художник или музыкальная композиция.
+
+Пользователь не может просмотреть весь каталог. Система использует его историю и текущий контекст, чтобы сформировать короткую выдачу. Поэтому рекомендации — прежде всего задача **отбора и ранжирования**, а не название одного алгоритма.
+
+Вход системы — пользователь, каталог и контекст запроса. Выход — упорядоченный список доступных объектов. Контекст включает, например, страну, устройство, текущую карточку товара и недавние действия.
+
+```mermaid
+flowchart LR
+    U["Пользователь и история"] --> C["Отбор кандидатов"]
+    I["Доступный каталог"] --> C
+    X["Контекст запроса"] --> C
+    C --> R["Ранжирование по целевой полезности"]
+    R --> F["Ограничения и бизнес-правила"]
+    F --> T["Короткая выдача top-K"]
+```
+
+Необходимо сначала определить полезное действие, а затем выбирать модель. Предсказание клика не тождественно покупке, а длительный просмотр не всегда означает удовлетворённость.
+
+## 2. Персональная выдача и item-to-item `[06:18 – 08:16]`
+
+| Сценарий | Что получает рекомендатель | Пример |
+| --- | --- | --- |
+| Content-to-user | Пользователя, его историю и контекст | «Вам может понравиться» |
+| Content-to-content / item-to-item | Текущий объект и, возможно, контекст | «Похожие фильмы», «С этим покупают» |
+
+**Похожие и дополняющие товары — разные отношения.** Два телефона могут заменять друг друга, а телефон и чехол — дополнять. Факт совместной покупки не означает сходства по характеристикам.
+
+Сценарий интерфейса не задаёт алгоритм: item-to-item можно построить как по описаниям товаров, так и по совместным взаимодействиям пользователей.
+
+## 3. Семейства рекомендательных моделей `[08:16 – 14:11]`
+
+### Коллаборативная фильтрация
+
+Модель использует связи в истории взаимодействий. Если пользователи X и Z смотрели много одинаковых фильмов, фильм из истории X может стать кандидатом для Z.
+
+Основная единица данных — тройка **(user, item, feedback)**. Пользователь и объект задают пару, а feedback описывает взаимодействие: факт просмотра, длительность, лайк или оценку.
+
+Отсутствие взаимодействия обычно означает **неизвестное предпочтение**, а не подтверждённый отказ. Пользователь мог не увидеть объект. Это особенно важно при работе с неявной обратной связью.
+
+### Контентная фильтрация
+
+Контентная модель сравнивает свойства объектов: жанры, актёров, описания, теги или эмбеддинги изображений. Профиль пользователя можно получить из признаков понравившихся ему объектов.
+
+Такой подход способен рекомендовать новый объект с заполненными признаками, даже если у него ещё нет взаимодействий. Но для персонализации нового пользователя всё равно нужен начальный сигнал или fallback.
+
+### Гибридные и нейросетевые модели
+
+Гибридная система объединяет историю взаимодействий, свойства объектов и контекст. Нейросети — способ построения представлений и моделей, а не взаимоисключающая альтернатива коллаборативному или контентному подходу: нейросетевая модель может использовать оба источника.
+
+## 4. От бизнес-цели к сигналу `[14:11 – 16:52]`
+
+Выбор feedback определяет, какое поведение модель будет воспроизводить. Например, оптимизация начала просмотра и оптимизация покупки подписки могут приводить к разным выдачам.
+
+| Цель | Возможный сигнал | Ограничение |
+| --- | --- | --- |
+| Помочь выбрать фильм | Начало содержательного просмотра | Короткий случайный запуск не равен интересу |
+| Повысить вовлечённость | Досмотр, возврат пользователя | Нужно учитывать длину фильма и сессии |
+| Повысить выручку | Покупка или продление подписки | Показ дорогого контента сам по себе не доказывает рост выручки |
+| Уменьшить отток | Удержание на выбранном горизонте | Результат наблюдается с задержкой |
+
+Вместе с основной метрикой определите ограничения: жалобы, задержку ответа, доступность контента и допустимую долю коммерческого продвижения. Причинное влияние новой выдачи проверяется экспериментом; рост доли платных объектов в рекомендациях не заменяет проверку выручки.
+
+## 5. Практика: подготовка истории просмотров `[16:52 – 21:01]`
+
+Во [вводном ноутбуке](../jupyter_notebooks/vol_03_sys_design_01_recommendation_system.ipynb) используются `content_views.csv.gz` и `content_description.csv.gz`.
+
+Первая таблица содержит пользователя, контент, длительность и время просмотра, платформу. Вторая описывает объекты каталога. До обучения проверьте пропуски, повторные события, временные границы и смысл длительности просмотра.
+
+Один пользователь может несколько раз посмотреть один фильм. Для матрицы требуется правило агрегации:
+
+- бинарный признак — было хотя бы одно взаимодействие;
+- число событий — сколько раз пользователь возвращался;
+- суммарная или максимальная длительность — другой сигнал интереса.
+
+Выбор зависит от задачи. Повторный просмотр мультфильма может быть полезным сигналом, но технические дубликаты событий не должны искусственно увеличивать интерес.
+
+**Особенность ноутбука:** при создании CSR передаются единицы для каждой строки событий. Повторяющиеся пары суммируются конструктором, поэтому значения матрицы могут быть больше единицы. Для бинарной постановки после агрегации нужно явно привести ненулевые значения к 1.
+
+## 6. Матрица «пользователь — контент» `[21:01 – 27:15]`
+
+Строка матрицы соответствует пользователю, столбец — объекту. В ячейке находится выбранная мера взаимодействия. Реальные идентификаторы преобразуются в плотные индексы двумя независимыми кодировщиками: для пользователей и для контента.
+
+Сохраните обратное отображение: индекс столбца модели нужно превратить в настоящий `content_id` перед ответом API. Эти отображения должны соответствовать версии модели.
+
+У большинства пользователей есть взаимодействия лишь с небольшой частью каталога. Поэтому матрицу удобно хранить в **CSR — Compressed Sparse Row**: значения ненулевых элементов, их столбцы и указатели начала строк.
+
+$$
+\mathrm{density} = \frac{\mathrm{nnz}}{N_{users} N_{items}}, \qquad
+\mathrm{sparsity} = 1 - \mathrm{density}.
+$$
+
+Здесь `nnz` — число ненулевых ячеек после агрегации. В записи и выводе ноутбука доля заполненных ячеек названа sparsity; строго это **плотность**. Число исходных событий тоже может отличаться от `nnz`, если пары повторяются.
+
+## 7. Как отделить обучение от проверки `[27:15 – 30:09]`
+
+В ноутбуке делятся индексы строк матрицы — то есть **пользователи**, а не события. kNN запоминает пользователей из train и ищет среди них соседей для другого пользователя по его доступной истории.
+
+Это не проверка полностью холодного пользователя: на вход поиска уже подаётся его вектор взаимодействий. У полностью нового пользователя этот вектор пуст, и нужен другой способ начать выдачу.
+
+Для проверки будущих рекомендаций полезно разделить историю по времени:
+
+```mermaid
+flowchart LR
+    E["События до момента T"] --> H["Доступная история и обучение"]
+    H --> R["Рекомендации на момент T"]
+    F["События после T"] --> G["Отложенные релевантные объекты"]
+    R --> Q["Сравнение top-K с будущими событиями"]
+    G --> Q
+```
+
+Каталог, признаки и популярность тоже должны быть доступны на момент T. Подбор параметров проводится на validation; test оставляют для финальной оценки. Можно удерживать последние события каждого пользователя, но нужно проверить, не попало ли в признаки будущее относительно соответствующего запроса.
+
+## 8. Рекомендации ближайших соседей `[30:09 – 36:00]`
+
+User-based kNN получает вектор истории, находит похожих пользователей и собирает кандидатов из их взаимодействий. Уже просмотренные объекты исключаются, если сценарий не предполагает повторных рекомендаций.
+
+В ноутбуке используется cosine distance и `algorithm='brute'`. Полный перебор задаёт способ поиска, а не обучает более точную модель предпочтений. Основная работа переносится на запрос: нужно сравнить историю с сохранёнными векторами.
+
+Практический порядок: найти соседей → восстановить их глобальные индексы → агрегировать голоса за объекты → удалить запрещённые и просмотренные → отсортировать → выбрать top-K.
+
+### Что исправить при самостоятельном разборе ноутбука
+
+| Место | Проблема | Как исправить |
+| --- | --- | --- |
+| `make_recs()` | Используются глобальные `model_knn` и `random_user_history` | Использовать `self.knn_model` и аргумент `user_history` |
+| Индексы соседей | Поиск обучен на `user_item[train_ids]`, но индексы применяются ко всей матрице | Читать строки train-матрицы либо переводить через `train_ids[neighbors]` |
+| Кандидаты | Первые ненулевые столбцы выбираются до осмысленного ранжирования | Считать score по соседям и сортировать кандидатов по нему |
+| «Успешные рекомендации» | Пересечение с входной историей не измеряет будущую полезность | Сравнивать итоговую выдачу с отдельной отложенной историей |
+
+Это учебный пример механики поиска соседей. Число пересечений в его текущем выводе нельзя считать подтверждённым качеством рекомендательной системы.
+
+## 9. Скрытые факторы и матричная факторизация `[36:00 – 42:40]`
+
+Вместо длинного вектора взаимодействий каждому пользователю и объекту можно сопоставить короткий вектор размерности f. Матрица взаимодействий приближается произведением двух матриц:
+
+$$
+R \approx P Q^T, \qquad \hat r_{ui} = p_u^T q_i.
+$$
+
+Строка P — вектор пользователя, строка Q — вектор объекта. Скалярное произведение даёт score для ранжирования; без дополнительной модели оно не является вероятностью просмотра.
+
+В ноутбуке `scipy.sparse.linalg.svds` строит усечённое SVD. Корень сингулярных значений распределяется между пользовательскими и предметными факторами. Полученное приближение удобно для демонстрации идеи, но оно не решает автоматически проблему неизвестных предпочтений за нулями.
+
+| Подход | Что важно различать |
+| --- | --- |
+| SVD | Алгебраическое низкоранговое приближение матрицы |
+| ALS | Способ попеременной оптимизации; для implicit feedback задаются предпочтения и веса уверенности |
+| BPR | Попарная цель ранжирования: наблюдавшийся объект должен получать score выше выбранного ненаблюдавшегося |
+
+Это не три одинаковых метода с разными названиями. Сравнивать их нужно по одной процедуре оценки и с популярным бейзлайном. В текущем ноутбуке SVD считается по всей матрице: это демонстрация разложения, а не независимая оценка на отложенных событиях.
+
+При формировании top-K сначала маскируйте просмотренное и недоступное, затем выбирайте K лучших. Если сначала взять 20 объектов и только потом фильтровать, итоговый список может оказаться короче нужного.
+
+## 10. Как измерять результат `[42:40 – 48:51]`
+
+### Продуктовые метрики и RMSE
+
+Offline-метрики помогают сравнивать модели на истории, а продуктовые показывают поведение реальных пользователей: конверсию, покупки, удержание. Offline-рост сам по себе не доказывает улучшение бизнеса; для причинной проверки обычно проводят A/B-тест.
+
+RMSE полезна, когда требуется прогноз численной оценки, но не измеряет качество порядка top-K. Модель с меньшей ошибкой рейтинга не обязательно лучше поднимает нужные объекты на первые позиции.
+
+### Precision@K и Recall@K
+
+Пусть в пяти рекомендациях два объекта оказались релевантными, а всего в отложенной истории пользователя три релевантных объекта. Тогда precision@5 = 2/5, recall@5 = 2/3.
+
+$$
+\mathrm{Precision@K} = \frac{\sum_{j=1}^{K} rel_j}{K}, \qquad
+\mathrm{Recall@K} = \frac{\sum_{j=1}^{K} rel_j}{\lvert G_u \rvert}.
+$$
+
+Здесь `rel_j` равно 1 для релевантного объекта на позиции j, а G — множество отложенных релевантных объектов. Рекомендации должны быть уникальными. Для пользователей без отложенных положительных событий правило расчёта recall задают отдельно.
+
+### Порядок: AP@K, MRR и NDCG
+
+На телефоне пользователь может увидеть лишь первые несколько карточек. Поэтому важно не только угадать объекты, но и поднять их выше.
+
+**Уточнение к записи:** выражение с суммой обратных позиций релевантных объектов не является стандартной AP. Для AP учитывается precision на каждой релевантной позиции:
+
+$$
+\mathrm{AP@K} = \frac{\sum_{j=1}^{K}\mathrm{Precision@j}\,rel_j}{\min(K,\lvert G_u\rvert)}.
+$$
+
+Например, при релевантных позициях 2 и 3 и трёх релевантных объектах в отложенной истории AP@5 = (1/2 + 2/3)/3 = 7/18. Позиции берутся в **рекомендованной выдаче**, а не в хронологическом списке фактических просмотров. MAP@K усредняет AP@K по пользователям; существуют и другие соглашения о нормировке, поэтому выбранное определение фиксируют в эксперименте.
+
+MRR учитывает обратную позицию первого релевантного результата; NDCG — дисконтированную полезность всего списка относительно идеального порядка и может учитывать градации релевантности.
+
+Для каждой метрики фиксируйте K, фильтры каталога, состав пользователей и способ получения негативных примеров. Оценки по всему каталогу и по маленькой случайной выборке кандидатов напрямую несопоставимы.
+
+## 11. Разнообразие, новизна и ограничения `[48:51 – 51:08]`
+
+| Свойство | Что проверять |
+| --- | --- |
+| Diversity | Насколько объекты внутри списка различаются по выбранным свойствам |
+| Catalog coverage | Какую долю доступного каталога система рекомендует на наборе запросов |
+| Novelty | Насколько выдача содержит неизвестные или непопулярные для аудитории объекты |
+| Freshness | Долю недавно появившихся объектов; это отдельное свойство, не полное определение novelty |
+| Serendipity | Полезные и при этом неожиданные рекомендации относительно явно заданного бейзлайна |
+
+Продвижение новинок помогает собрать начальную обратную связь, но не должно сводиться к бесконтрольному вытеснению релевантного контента. Ограничения и коммерческие корректировки нужно оценивать вместе с основной продуктовой целью.
+
+## 12. Архитектура полного цикла `[51:08 – 58:28]`
+
+На схеме показан пример архитектуры из записи. Это проектный пример, а не описание уже развёрнутого в этом репозитории стека Dagster, ClickHouse и Redis.
+
+![Архитектура рекомендательной системы: offline-подготовка и online-serving](../jupyter_notebooks/img/recsys_production.png)
+
+[Редактируемый исходник Excalidraw](../jupyter_notebooks/img/recsys_production.excalidraw) · [Векторная версия SVG](../jupyter_notebooks/img/recsys_production.svg).
+
+### Offline: история, обучение и пакетные рекомендации
+
+1. **ClickHouse** хранит события и отчётные данные.
+2. **Dagster ETL** готовит данные, а **S3** сохраняет дневные партиции истории. Расписание и зависимости задаёт оркестратор; обработку таблиц может выполнять Polars.
+3. **Dagster train** читает доступную историю, обучает модель и сохраняет артефакт. Данные и модель логически разделены, даже если физически используют один S3 bucket.
+4. **Batch-процесс** строит готовые рекомендации и обновляет Redis. RabbitMQ на исходной схеме — отдельный канал доставки пакетных результатов.
+
+Историю следует сохранять и для воспроизведения, а не только для следующего обучения. Неудачные эксперименты также полезно регистрировать: **сохранение артефакта и допуск к выпуску — разные действия**. Публикацию в serving проводят после проверок качества, схемы данных и эксплуатационных ограничений.
+
+### Online: быстрые данные и ответ пользователю
+
+FastAPI принимает запрос, читает из Redis подготовленные признаки, контекст и/или готовые рекомендации. Если используется online scoring, API загружает согласованную версию модели и рассчитывает score в момент запроса. Если рекомендации уже посчитаны пакетно, запрос может обслуживаться без запуска модели.
+
+Redis в этой схеме — быстрое хранилище подготовленных данных. Само его наличие не означает полноценного feature store. Нужны правила обновления, версии, TTL и поведение при отсутствии данных.
+
+**Что уточнено при перерисовке:** добавлены явное чтение Redis predictions в API и обратный ответ клиенту; Grafana обозначена как визуализация метрик из источника мониторинга, а не самостоятельная база метрик. Потоки данных и артефактов модели различаются цветом.
+
+### Проверки перед выпуском
+
+Новая версия должна проходить offline-проверку, тест загрузки артефакта и проверку совместимости признаков. В эксплуатации отслеживают задержки, ошибки, свежесть данных и продуктовые результаты. Для неизвестного пользователя, пустой выдачи или недоступного хранилища нужен fallback, например доступное популярное из текущего каталога.
+
+См. также [MLOps](lecture_09_mlops_intro.md) и [MLflow и Hyperopt](lecture_10_vol_01_mlflow_hyperopt.md).
+
+## 13. Продолжение: бандиты и холодный старт `[58:28 – 1:05:31]`
+
+Заключительная часть записи посвящена выбору показов при недостатке истории и быстром обновлении каталога. Она перенесена в [лекцию о многоруких бандитах](lecture_03_multi_armed_bandits.md#от-рекомендаций-к-бандитам-5828--10531): там разобраны исследование, использование опыта, сбор наград и sampler ArtSwipe.
+
+## Самопроверка и порядок самостоятельной работы
+
+1. Определите целевое действие и ограничения для выбранного сервиса.
+2. Подготовьте взаимодействия и объясните правило агрегации повторных пар.
+3. Постройте популярный бейзлайн, затем kNN и факторизацию.
+4. Исправьте перечисленные ошибки kNN и отделите входную историю от будущих событий.
+5. Сравните precision@K, recall@K и MAP@K при одинаковом разбиении.
+6. Проследите по архитектуре, какие версии данных, кодировщиков и модели нужны для одного ответа API.
+
+Проверьте себя: почему отсутствие просмотра не равно дизлайку? Что произойдёт с новым объектом без взаимодействий? Почему более высокий offline-score не гарантирует роста выручки? Как изменится путь запроса при переходе от batch-рекомендаций к online scoring?
+
+---
+
+## Artworks recsys
+
+**ArtSwipe** — демо контентной рекомендательной системы на данных WikiArt. Интерфейс показывает работы художника, предлагает похожих авторов и позволяет ставить лайки и дизлайки.
+
+Готовый датасет метаданных произведений опубликован на Hugging Face: [aleksandr-dzhumurat/wikiart-metadata](https://huggingface.co/datasets/aleksandr-dzhumurat/wikiart-metadata) (~186k картин со стилями, жанрами и ссылками на изображения).
+
+Здесь похожесть определяется метаданными художников — направлениями и областями деятельности, а не сходством изображений. Сравните этот подход с рекомендациями по истории взаимодействий в [ноутбуке о коллаборативной фильтрации](../jupyter_notebooks/vol_03_sys_design_02_recommendation_system_collaborative.ipynb) и текстовыми признаками в [e-commerce-практике](../jupyter_notebooks/vol_03_sys_design_03_recommendation_system_ecom.ipynb).
+
+### Скачать данные WikiArt
+
+Все команды выполняются из корня репозитория. Если `.venv` ещё нет, создайте окружение командой `uv venv --python 3.11`. Затем установите зависимости для загрузки и запуска демо:
+
+```sh
+uv pip install --python .venv/bin/python requests beautifulsoup4 'pandas>=2.0' \
+  tqdm scikit-learn fastapi uvicorn 'streamlit>=1.49'
+```
+
+Для первого запуска достаточно собрать по одной работе на художника в отдельный каталог:
+
+```sh
+.venv/bin/python -u src/scraping/scrape_wikiart.py \
+  --data-dir data/artworks-demo --artworks-per-artist 1
+```
+
+Для **полной выгрузки** запустите скрипт без ограничения по числу работ. Полная загрузка может занять несколько часов. При повторном запуске с тем же `--data-dir` скрипт использует уже скачанные страницы.
+
+```sh
+.venv/bin/python -u src/scraping/scrape_wikiart.py \
+  --data-dir data/artworks --artwork-download-workers 8
+```
+
+Если у вас уже есть готовая выгрузка, скачивать заново не нужно. Для запуска UI достаточно положить три файла в один каталог: `06_artists_info.csv`, `06_content_db.csv.gz` и `06_tags_db.csv.gz`. При самостоятельном сборе они готовы после этапа 4; ждать извлечения JSON-описаний не нужно. Сами изображения скрипт не скачивает — интерфейс показывает их по ссылкам WikiArt.
+
+### Запустить UI
+
+Если готовая выгрузка лежит в `data/artworks`, запустите из корня репозитория:
+
+```sh
+make artworks-ui WIKIART_DATA_DIR=data/artworks
+```
+
+Если вы собрали пробную выгрузку в `data/artworks-demo`, укажите этот каталог вместо `data/artworks`. Запускайте UI после завершения этапа 4.
+
+Команда запускает FastAPI и Streamlit. Откройте **[http://127.0.0.1:8501](http://127.0.0.1:8501)**, введите имя и нажмите **Start exploring**. Это имя демопрофиля, а не защищённая авторизация.
+
+* **Like & next** — сохранить лайк художнику и перейти к следующему.
+* **Not for me** — сохранить дизлайк и перейти к следующему.
+* **Next artist →** — пропустить художника без оценки.
+* **Continue the discovery** — похожие художники по метаданным текущего автора; similarity не является вероятностью лайка.
+
+Оценка относится к художнику целиком, а не к отдельной работе. Лайки участвуют в выборе тегов для следующего показа; дизлайки сохраняются как события, но текущий sampler не исключает по ним художников. Счётчики в интерфейсе отражают только текущую сессию. Чтобы остановить оба процесса, нажмите `Ctrl+C` в терминале.
+
+Подробнее:
+* [Этапы и результаты выгрузки WikiArt](../src/scraping/README.md#wikiart-dataset)
+* [Датасет WikiArt на Hugging Face](https://huggingface.co/datasets/aleksandr-dzhumurat/wikiart-metadata)
+
+### Как рекомендации связаны с интерфейсом
+
+В демо работают два разных механизма. Один отвечает на вопрос «кто похож на текущего художника?», другой — «кого показать следующим этому пользователю?».
+
+| Сценарий | API | Метод | Где используется |
+| --- | --- | --- | --- |
+| Похожие на текущего художника | `GET /recommend/{item_id}` | [`ArtistsDB.recommend`](../src/recsys/content_api.py#L91) | Блок **Continue the discovery**, [`render_recommendations`](../src/recsys/artworks_streamlit_app.py#L196) |
+| Следующий показ с учётом истории | `POST /sample` | [`ArtistsDB.sample_content`](../src/recsys/content_api.py#L108) | Первая карточка, **Next artist →** и показ после оценки; [`next_artist`](../src/recsys/artworks_streamlit_app.py#L81) |
+
+#### Похожие художники: item-to-item
+
+При загрузке каталога [`_artist_tags`](../src/recsys/content_api.py#L19) собирает направления и области деятельности художника. Направления повторяются трижды, увеличивая их частоту в представлении; это не означает, что итоговый similarity умножается на три. Затем [`ArtistsDB.init_db`](../src/recsys/content_api.py#L62) строит TF-IDF-векторы тегов.
+
+Для выбранного художника `recommend(content_id, num_recs=10)`:
+
+1. Берёт его вектор из матрицы каталога.
+2. Считает cosine similarity с векторами всех художников.
+3. Сортирует результаты, исключает самого художника и возвращает первые `num_recs`.
+
+В ответе — `artist_name`, `artist_url` и `score`. Изображения здесь не сравниваются; score не является вероятностью лайка. Метод не получает пользователя, поэтому для одного художника при неизменном каталоге список одинаков для всех.
+
+Маршрут [`GET /recommend/{item_id}`](../src/recsys/content_api.py#L240) вызывает метод с числом рекомендаций по умолчанию — 10; query-параметр для изменения этого числа сейчас не объявлен. Интерфейс получает `recs`, выводит шесть карточек и прячет остальные в раскрывающийся блок. Сам `item_id` в результате рекомендаций пока не возвращается, поэтому карточки ведут на WikiArt, а не открывают автора внутри приложения.
+
+#### Следующая карточка и обратная связь
+
+Выбор следующего художника через `POST /sample`, влияние лайков и ограничения sampler разобраны в [практикуме о многоруких бандитах](lecture_03_multi_armed_bandits.md#artswipe-сэмплинг-и-обратная-связь). Там же находится схема обработки событий `POST /action` и следующего показа. Блок **Continue the discovery** остаётся item-to-item рекомендацией по текущему художнику.
+
+#### Что нужно для отдельного блока Recommended for you
+
+Готового метода персонального top-K и соответствующего маршрута сейчас нет. Переименование блока похожих авторов не сделает его персональным: его запрос по-прежнему содержит только художника.
+
+В качестве следующего упражнения можно добавить отдельную цепочку:
+
+1. Получить историю пользователя и векторы лайкнутых художников по `content_id`.
+2. Собрать профиль пользователя, например усреднением этих векторов. Отдельно определить, как использовать дизлайки.
+3. Ранжировать каталог по сходству с профилем и исключить уже оценённых художников. Чтобы исключать также пропущенные показы, сначала нужно начать их записывать.
+4. Для пользователя без лайков или без содержательного профиля определить fallback, например случайную подборку из каталога.
+5. Вернуть top-K с `item_id`, именем, ссылкой и score, а при необходимости с превью. Подключить новый запрос к отдельному UI-блоку **Recommended for you**.
+
+Это план расширения, а не описание существующего API. `GET /recommend/{item_id}` при таком расширении остаётся самостоятельной item-to-item рекомендацией.
 
 # Балансировка бизнес-целей в ML: User Clicks vs High-Commission Orders
 
@@ -31,7 +405,9 @@
 
 Наивный подход
 
-$$\text{Loss} = \alpha \cdot \text{LogLoss(Click)} + \beta \cdot \text{MSE(Profit)}$$
+$$
+\text{Loss} = \alpha \cdot \text{LogLoss(Click)} + \beta \cdot \text{MSE(Profit)}
+$$
 
 **Проблемы:**
 
@@ -67,7 +443,9 @@ $$\text{Loss} = \alpha \cdot \text{LogLoss(Click)} + \beta \cdot \text{MSE(Profi
 
 3. **Fusion:** объединение на этапе ранжирования
 
-$$\text{Final\_Score} = w_1 \cdot \text{Model\_Prediction} + w_2 \cdot \text{Commission\_Normalized}$$
+$$
+\text{Final Score} = w_1 \cdot \text{Model Prediction} + w_2 \cdot \text{Commission Normalized}
+$$
 
 ---
 
@@ -106,28 +484,38 @@ Serving layer должен решать:
 
 # Metrics
 
+Практика расчёта метрик: [вводный ноутбук, раздел «Метрики рекомендательных систем»](../jupyter_notebooks/vol_03_sys_design_01_recommendation_system.ipynb) и [домашняя работа, задача 4](../jupyter_notebooks/vol_03_sys_design_01_recommendation_system_hw.ipynb). Пример сравнения качества случайного, популярного и персонального рекомендателя — в [ноутбуке по коллаборативным рекомендациям](../jupyter_notebooks/vol_03_sys_design_02_recommendation_system_collaborative.ipynb).
+
 [Evaluating Recommendation Systems](https://tzin.bgu.ac.il/~shanigu/Publications/EvaluationMetrics.17.pdf)
 
-Code
+Пример для бинарной релевантности: вход — уникальная упорядоченная выдача и множество отложенных релевантных ID. Для пустой истории ниже явно принято значение 0; при усреднении можно выбрать другой протокол, но его нужно описать.
 
 ```python
-def mean_precision_at_k(y_true, y_score, group, k=3):
-    df = pd.DataFrame({"group_id": group, "y_score": y_score, "y_true": y_true})
-    df["rank"] = df.groupby("group_id")["y_score"].rank(ascending=False)
-    return df[df["rank"] <= k].groupby("group_id").y_true.sum().mean()
-
-
-def mean_reciprocal_rank(y_true, y_score, group):
-    df = pd.DataFrame({"group_id": group, "y_score": y_score, "y_true": y_true})
-    df["rank"] = df.groupby("group_id")["y_score"].rank(ascending=False)
-    return (1 / df.query("y_true==1")["rank"]).mean()
-
-
-def mean_rank(y_true, y_score, group):
-    df = pd.DataFrame({"group_id": group, "y_score": y_score, "y_true": y_true})
-    df["rank"] = df.groupby("group_id")["y_score"].rank(ascending=False)
-    return (df.query("y_true==1")["rank"]).mean()
+def ranking_metrics(recommendations, relevant, k=5):
+    if k <= 0:
+        raise ValueError("k must be positive")
+    if len(set(recommendations)) != len(recommendations):
+        raise ValueError("Recommendations must contain unique IDs")
+    relevant = set(relevant)
+    hits = 0
+    precision_sum = 0.0
+    reciprocal_rank = 0.0
+    for rank, item in enumerate(recommendations[:k], start=1):
+        if item in relevant:
+            hits += 1
+            precision_sum += hits / rank
+            if reciprocal_rank == 0.0:
+                reciprocal_rank = 1.0 / rank
+    return {
+        "precision": hits / k,
+        "recall": hits / len(relevant) if relevant else 0.0,
+        "ap": precision_sum / min(k, len(relevant)) if relevant else 0.0,
+        "rr": reciprocal_rank,
+    }
 ```
+
+Precision здесь делится на запрошенное K даже при короткой выдаче: недостающие позиции не считаются попаданиями. MAP и MRR получаются усреднением `ap` и `rr` по одному и тому же набору пользователей. В отличие от прежнего примера, число релевантных объектов нормируется, а RR учитывает только первое попадание.
+
 
 # Reading list
 
@@ -188,44 +576,9 @@ def mean_rank(y_true, y_score, group):
 * [RAG in ecom](https://youtu.be/EqUjf5X6IPE?t=3014)
 * [Ecom recsys foundational model TubiFM](https://www.linkedin.com/posts/alexsalle_paper-drop-tubifm-a-foundation-model-approach-share-7465867722334248961-MFZ-/)
 
-## Bandits & RL
+## Бандиты и RL
 
-* [RL in recsys, overview](https://scitator.medium.com/rl-in-recsys-an-overview-e02815019a8f)
-* [Deep reinforcement learning from human preferences](https://arxiv.org/abs/1706.03741)
-* [Yandex Taxi: transformers Next Best Action](https://www.youtube.com/watch?v=GdFqJPYyR3Q&t=393s)
-* [Transformers for personal recs](https://youtu.be/uG8vrdcDeJU?si=qHpew9m_1QiOTuKj)
-* [RL: next best action](https://youtu.be/gtmQ7A5_TPY?t=551)
-* [Paper Review: RecMind: Large Language Model Powered Agent For Recommendation](https://andlukyane.com/blog/paper-review-recmind)
-* [MakeMyTrip: contextual bandits](https://tech.makemytrip.com/deep-contextual-bandits-for-model-selection-774eec6e5603)
-* [Contextual Bandits and Reinforcement Learning](https://towardsdatascience.com/contextual-bandits-and-reinforcement-learning-6bdfeaece72a)
-* [https://www.realworldml.net/the-hands-on-reinforcement-learning-course](https://www.realworldml.net/the-hands-on-reinforcement-learning-course?trk=feed_main-feed-card_feed-article-content)
-* [develop-your-first-ai-agent-deep-q-learning](https://medium.com/towards-data-science/develop-your-first-ai-agent-deep-q-learning-375876ee2472)
-* [Lyft reinforcement learning platform](https://eng.lyft.com/lyfts-reinforcement-learning-platform-670f77ff46ec)
-* [simulating-content-personalization-with-contextual-bandits](https://medium.com/mlearning-ai/simulating-content-personalization-with-contextual-bandits-6f4efb902af)
-* [whats-next-using-multi-armed-bandits-in-a-content-feed](https://scott-in-2d.medium.com/whats-next-using-multi-armed-bandits-in-a-content-feed-285d76876d68)
-* [Application of Multi-Armed Bandits to Promotion Ranking in MoMo](https://medium.com/@vvviet123/application-of-multi-armed-bandits-to-promotion-ranking-in-momo-eac28dbcf8bb)
-* [News feed recommender with various feedback](https://arxiv.org/pdf/2102.04903.pdf)
-* [MakeMyTrip: Sequential recommender (Bert4Rec)](https://tech.makemytrip.com/hotel-ranking-personalization-at-makemytrip-using-sequential-recommenders-bert4rec-fd02f994c1cd)
-* [Generating diverse travel recommendations](https://medium.com/expedia-group-tech/generating-diverse-travel-recommendations-76688f49c812)
-* [Evolution of search ranking at Thumbtack](https://medium.com/thumbtack-engineering/evolution-of-search-ranking-at-thumbtack-f7a69fd0da13)
-* [accelerating-ranking-experimentation-at-thumbtack-with-interleaving](https://medium.com/thumbtack-engineering/accelerating-ranking-experimentation-at-thumbtack-with-interleaving-20cbe7837edf)
-* [A better clickthrough-rate: how Pinterest upgraded everyones favorite engagement metric](https://medium.com/pinterest-engineering/a-better-clickthrough-rate-how-pinterest-upgraded-everyones-favorite-engagement-metric-27f6fa6cba14)
-* [TikTok recommender](https://www.linkedin.com/posts/damienbenveniste_machinelearning-datascience-artificialintelligence-activity-7054840232403169281-JWN7?utm_source=share&utm_medium=member_desktop)
-* [Personalized recommendations: Two tower models for retrieval](https://medium.com/@ManishChablani/personalized-recommendations-two-tower-models-for-retrieval-c934c140089a)
-* [Yandex: neural net multi tower](https://www.youtube.com/watch?v=0ZU-FtLO4Fw&t=2157s)
-* [tthe-rise-of-two-tower-models-in-recommender-systems](https://medium.com/towards-data-science/the-rise-of-two-tower-models-in-recommender-systems-be6217494831)
-* [Personalising the Swiggy homepage layout part I](https://bytes.swiggy.com/personalising-the-swiggy-homepage-layout-part-i-1048dba5e703)
-* [Uber ETA prediction](https://www.linkedin.com/posts/damienbenveniste_machinelearning-datascience-artificialintelligence-activity-7049763143027195904-U2jR?utm_source=share&utm_medium=member_desktop)
-* [Uber Two Tower](https://www.uber.com/en-GB/blog/innovative-recommendation-applications-using-two-tower-embeddings/?uclick_id=982ceced-4874-4793-8a00-9bfa528d87cc)
-* [TikTok retrieval](https://medium.com/@valeriybabushkin/article-review-of-deep-retrieval-learning-a-retrievable-structure-for-large-scale-recommendations-57a512e20397)
-* [tech_makemytrip](https://tech.makemytrip.com/)
-* [SaARec Amazon](https://github.com/microsoft/recommenders/blob/main/examples/00_quick_start/sasrec_amazon.ipynb)
-* [Inside our recommender system: Data pipeline execution and monitoring](https://medium.com/tech-getyourguide/inside-our-recommender-system-data-pipeline-execution-and-monitoring-c95f1316cceb)
-* [Factorization Machines](https://medium.com/@datadote/factorization-machines-pictures-code-pytorch-9fca1c300838)
-* [Music recommendation in VK](https://habr.com/ru/companies/vk/articles/683152/)
-* [Multi objective](https://medium.com/@subirverma/multi-objective-ranking-in-large-scale-e-commerce-recommender-systems-9bab88bc00a8)
-* [Tabby transformers](https://open.substack.com/pub/alextuzovsky/p/which-architecture-to-choose-for)
-* [Large Scale Retrieval for the LinkedIn Feed using Causal Language Models (https://arxiv.org/abs/2510.14223v1)](https://arxiv.org/abs/2510.14223v1)
+Материалы раздела перенесены в [лекцию о многоруких бандитах](lecture_03_multi_armed_bandits.md#материалы-bandits--rl).
 
 # Other algorithms
 
@@ -266,7 +619,6 @@ def mean_rank(y_true, y_score, group):
 * [Yandex.Toloka:Search](https://www.youtube.com/watch?v=GenUVbQj1Qc)
 * [Yandex.Market:Coldstart](https://www.youtube.com/watch?v=hKjM_Jv5PIg)
 * [Aliexpress:Search](https://www.youtube.com/watch?v=Z8RaotO4fZg)
-* [Zen-meetup: multi-armed bandits](https://www.youtube.com/watch?v=VDhwkOi5Yvo)
 * [Modern search systems](https://www.linkedin.com/posts/philipp-schmid-a6a2bb196_how-would-you-build-a-modern-search-engine-activity-7362746388637491201-CVVG): embeddings + transformers
 * [ozon: query prediction](https://habr.com/en/companies/ozontech/articles/990180/)
 * [AutoRu: ML&Search](https://youtu.be/5wv26h2ridM)
