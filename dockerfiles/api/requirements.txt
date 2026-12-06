@@ -10,3 +10,4 @@ pydantic
 pytest
 scikit-learn
 streamlit
+polars==1.15.0

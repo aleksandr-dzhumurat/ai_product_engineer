@@ -2,7 +2,9 @@
 
 ## Материалы к занятию
 
-* **Практическая часть:** [код и материалы практикума по агентам](https://github.com/aleksandr-dzhumurat/ai_product_engineer/tree/main/dockerfiles/agent).
+| Материал | Что сделать |
+| --- | --- |
+| [Практическая часть: код и материалы практикума по агентам](https://github.com/aleksandr-dzhumurat/ai_product_engineer/tree/main/dockerfiles/agent) | Изучите README, разберите схему работы `dummy_agent.py` и запустите примеры диалога и агента с инструментами. |
 
 ### Рабочий цикл Agent
 

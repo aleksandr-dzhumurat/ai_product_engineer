@@ -1,8 +1,5 @@
 # Multi-armed bandits
 
-[![RL intro. Multi-armed bandits](https://img.youtube.com/vi/3jurSlIe2Q8/0.jpg)](https://www.youtube.com/watch?v=3jurSlIe2Q8 "RL intro. Multi-armed bandits")
-
-
 [slides](https://docs.google.com/presentation/d/1GS2_QXwMtLdmgfZPF4rzYWYUjdEh_gRZK9hwyCMpHKg/edit?usp=sharing)
 
 [MVP](https://github.com/aleksandr-dzhumurat/multi_armed_bandit_service)
@@ -16,7 +13,7 @@
 
 ## От рекомендаций к бандитам `[58:28 – 1:05:31]`
 
-Этот раздел продолжает [лекцию о рекомендательных системах](lecture_05_recommender_system.md). Таймкоды относятся к её записи: **58:28** — холодный старт и быстро меняющийся каталог, **1:01:10** — сбор обратной связи в реальном времени. Они не относятся к видео в начале этой страницы.
+Этот раздел продолжает [лекцию о рекомендательных системах](lecture_05_recommender_system.md). Таймкоды относятся к её записи: **58:28** — холодный старт и быстро меняющийся каталог, **1:01:10** — сбор обратной связи в реальном времени.
 
 Коллаборативной модели нужна история взаимодействий. Когда появляются новые акции, видео или художники, система должна не только использовать накопленный опыт, но и выбирать показы, которые принесут новую информацию. В этом состоит задача **exploration / exploitation**.
 

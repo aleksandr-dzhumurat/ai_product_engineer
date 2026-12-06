@@ -5,7 +5,8 @@ set -o nounset      # exit when your script tries to use undeclared variables.
 
 case "$1" in
   train)
-    PYTHONPATH=$(pwd)/code python3 code/train.py
+    shift
+    PYTHONPATH=$(pwd)/code python3 code/train.py "$@"
     ;;
   param_search)
     PYTHONPATH=$(pwd)/code python3 code/parameters_tuning.py

@@ -1,9 +1,7 @@
-"""Customer segmentation API and RTB scaffold for the MLOps assignment.
-
-Implement the TODOs: load the model once at startup and add inference to /predict.
-"""
+"""E-commerce content prediction, customer segmentation and review search API."""
 
 import os
+import json
 import pickle
 import logging
 from contextlib import asynccontextmanager
@@ -14,12 +12,17 @@ import numpy as np
 import requests
 import yaml
 from fastapi import FastAPI, HTTPException, Query, Request
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
+from catboost import CatBoostClassifier, Pool
+from ml_tools.recsys.utils import build_content_features
 from ml_tools.utils import AuthConfig, search
 
 logger = logging.getLogger(__name__)
 
-MODEL_PATH = Path(os.getenv("DATA_DIR", "/srv/data")) / "model_dockerized.cb"
+MODEL_PATH = Path(os.getenv(
+    "MODEL_PATH", str(Path(os.getenv("DATA_DIR", "/srv/data")) / "models" / "ecom_classifier.cb"),
+))
+MODEL_SCHEMA_PATH = Path(os.getenv("MODEL_SCHEMA_PATH", str(MODEL_PATH.with_suffix(".schema.json"))))
 SEGMENTATION_MODEL_PATH = (
     Path(os.getenv("DATA_DIR", "/srv/data")) / "pipelines-data" / "segmentation_model.pkl"
 )
@@ -43,8 +46,23 @@ async def lifespan(app: FastAPI):
         PASSWORD=os.getenv("ZINCSEARCH_PASSWORD"),
     )
     app.state.model = None
-    # TODO: load CatBoostClassifier from MODEL_PATH once at startup.
-    # Decide how startup should fail if the model file is missing or invalid.
+    app.state.model_schema = None
+    try:
+        model = CatBoostClassifier()
+        model.load_model(str(MODEL_PATH))
+        schema = json.loads(MODEL_SCHEMA_PATH.read_text())
+        _, groups = build_content_features([{"parent_asin": "__schema_check__"}])
+        expected = groups["cat"] + groups["num"]
+        if (schema.get("features") != expected
+                or schema.get("cat_features") != groups["cat"]
+                or schema.get("feature_builder") != "recsys.utils.build_content_features"
+                or model.feature_names_ != expected
+                or model.get_cat_feature_indices() != [expected.index(col) for col in groups["cat"]]
+                or list(model.classes_) != [0, 1]):
+            raise ValueError("Model, schema and content feature builder are incompatible")
+        app.state.model, app.state.model_schema = model, schema
+    except Exception:
+        logger.exception("E-commerce model could not be loaded; /predict is unavailable")
     yield
 
 
@@ -92,16 +110,24 @@ def search_reviews(payload: SearchRequest, request: Request):
 
 
 class PredictRequest(BaseModel):
-    request_context_device_type: str | int
-    dsp: str | int
-    ssp: str | int
-    hour: int = Field(ge=0, le=23)
-    price: float = Field(allow_inf_nan=False)
+    """Raw product metadata; the server constructs the same 22 training features."""
+    model_config = ConfigDict(extra="forbid")
+
+    parent_asin: str = Field(default="__request__", min_length=1, max_length=200)
+    title: str = Field(default="", max_length=10000)
+    main_category: str | None = None
+    categories: list[str | list[str]] | None = None
+    store: str | None = None
+    price: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    details: dict[str, JsonValue] = Field(default_factory=dict)
+    description: list[str] = Field(default_factory=list)
+    features: list[str] = Field(default_factory=list)
+    images: list[dict[str, str | None]] = Field(default_factory=list)
 
 
 class PredictResponse(BaseModel):
     prediction: int = Field(ge=0, le=1)
-    probability: float = Field(ge=0, le=1, description="Probability of target=1")
+    probability: float = Field(ge=0, le=1, description="Score for an observed review in the sampled classification task; not purchase probability")
 
 
 @app.get("/ping")
@@ -144,16 +170,21 @@ def classify(
 @app.post(
     "/predict",
     response_model=PredictResponse,
-    responses={501: {"description": "Inference has not been implemented yet"}},
+    responses={503: {"description": "Compatible model or feature schema is unavailable"}},
 )
 def predict(payload: PredictRequest, request: Request):
-    """Implement model inference here as part of the practical assignment."""
-    # TODO: obtain the loaded model from request.app.state.model.
-    # TODO: build a single-row input using model.feature_names_ in training order.
-    # Some categorical candidates may have been excluded by get_valuable_columns.
-    # Preserve the categorical types and preprocessing used during training.
-    # TODO: return the class and the probability of target=1 as Python int/float.
-    raise HTTPException(status_code=501, detail="Implement model inference in /predict")
+    """Predict from product metadata, with preprocessing shared with training."""
+    model = request.app.state.model
+    if model is None:
+        raise HTTPException(
+            status_code=503,
+            detail="E-commerce model unavailable. Run make run-sagemaker-train and restart the API.",
+        )
+    frame, _ = build_content_features([payload.model_dump()])
+    schema = request.app.state.model_schema
+    pool = Pool(frame.loc[:, schema["features"]], cat_features=schema["cat_features"])
+    probability = float(model.predict_proba(pool)[0, 1])
+    return PredictResponse(prediction=int(probability >= 0.5), probability=probability)
 
 
 if __name__ == "__main__":

@@ -41,11 +41,12 @@ run-sagemaker-train:
 	-v "${CURRENT_DIR}/data:/opt/ml/data" \
 	-v "${CURRENT_DIR}/src:/opt/ml/model" \
 	-v "${CURRENT_DIR}/src:/opt/ml/code" \
-	sagemaker:latest train
+	sagemaker:latest train $(TRAIN_ARGS)
 
 run-param-tuning:
 	docker run -it --rm \
 	--env-file ${CURRENT_DIR}/.env  \
+	-e DATA_DIR=/opt/ml/data \
 	-v "${CURRENT_DIR}/data:/opt/ml/data" \
 	-v "${CURRENT_DIR}/src:/opt/ml/model" \
 	-v "${CURRENT_DIR}/src:/opt/ml/code" \
@@ -55,13 +56,14 @@ run-param-tuning:
 run-model-register:
 	docker run -it --rm \
 	--env-file ${CURRENT_DIR}/.env  \
+	-e DATA_DIR=/opt/ml/data \
 	-v "${CURRENT_DIR}/data:/opt/ml/data" \
 	-v "${CURRENT_DIR}/src:/opt/ml/model" \
 	-v "${CURRENT_DIR}/src:/opt/ml/code" \
 	-v "${CURRENT_DIR}/configs:/opt/ml/configs" \
 	-e "PYTHONPATH=/opt/ml/code" \
 	--network ai_product_engineer_backtier_network \
-	sagemaker:latest "python3" code/register_model.py
+	sagemaker:latest "python3" code/register_model.py $(REGISTER_ARGS)
 
 run-mlflow:
 	docker-compose --env-file .env up mlflow

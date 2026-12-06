@@ -179,3 +179,5 @@ src/scraping/profile
 run.pid
 opencode.jsonc
 reports/
+data_bkp/
+mlruns/

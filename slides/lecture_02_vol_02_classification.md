@@ -9,7 +9,6 @@
 | Шаг | Ноутбук | Что сделать |
 | --- | --- | --- |
 | 1 | [Задача классификации: основные метрики и алгоритмы](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_00_pre_requirements_02_machine_learning_classification.ipynb) | Изучите примеры алгоритмов классификации, расчёт метрик и задания для самостоятельной работы. |
-| 2 | [Как работают деревья принятия решений и градиентный бустинг](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_04_deep_dive_09_trees_boosting.ipynb) | Разберите обучение деревьев и последовательное построение ансамбля в градиентном бустинге. |
 
 ## План лекции
 

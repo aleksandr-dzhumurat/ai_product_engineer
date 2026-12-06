@@ -162,7 +162,7 @@ make run-mlflow
 
 Последняя команда занимает терминал и выводит логи. По [docker-compose.yml](../docker-compose.yml) вместе с MLflow запускаются зависимости MinIO и Jupyter. Открывайте интерфейсы после готовности сервисов; `depends_on` сам по себе не проверяет их готовность.
 
-В Jupyter откройте `vol_01_ml_products_02_mflow_powered_classifier.ipynb`. Если сервер запросит токен, используйте ссылку из его логов. Убедитесь, что файл `data/rtb_classification_data.csv.gz` существует на компьютере и виден в контейнере как `/opt/ml/data/rtb_classification_data.csv.gz`.
+В Jupyter откройте `vol_01_ml_products_02_mflow_powered_classifier.ipynb`. Если сервер запросит токен, используйте ссылку из его логов. Убедитесь, что файлы `data/Health_and_Personal_Care.jsonl.gz` и `data/meta_Health_and_Personal_Care.jsonl.gz` существуют на компьютере и доступны в контейнере в `/opt/ml/data`.
 
 В записи значительное время занимает конфликт портов. Если порт 8000 уже использует другой учебный сервис, освободите его либо согласованно измените проброс порта и адрес клиента. Переменная `MLFLOW_MAPPED_PORT` из шаблона сейчас не меняет жёстко заданное `8000:8000` в Compose.
 

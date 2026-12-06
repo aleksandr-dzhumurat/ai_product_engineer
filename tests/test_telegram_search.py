@@ -82,9 +82,8 @@ class SearchApiTests(unittest.TestCase):
         response = self.client.get('/classifier/', params={'x1': 1, 'x2': -2.2, 'x3': 1.05})
         self.assertEqual(response.json()['prediction'], 2)
         self.assertEqual(self.client.post('/predict', json={
-            'request_context_device_type': 'phone', 'dsp': 'a', 'ssp': 'b',
-            'hour': 12, 'price': 0.5,
-        }).status_code, 501)
+            'title': 'Example product', 'price': 0.5,
+        }).status_code, 503)
 
 
 class BotTests(unittest.IsolatedAsyncioTestCase):

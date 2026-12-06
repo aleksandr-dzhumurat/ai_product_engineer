@@ -1,0 +1,28 @@
+stages:
+  - build
+
+collect_course_syllabus:
+  stage: build
+  image: python:3.12-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+  script:
+    - python3 src/extract_course_syllabus.py --readme README.md --output course_syllabis.jsonl
+    - test "$(wc -l < course_syllabis.jsonl)" -eq 13
+    - |
+      if [ -n "${CI_PUSH_TOKEN:-}" ]; then
+        command -v git >/dev/null 2>&1 || (apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*)
+        git config user.name "${GITLAB_USER_NAME:-gitlab-ci}"
+        git config user.email "${GITLAB_USER_EMAIL:-gitlab-ci@users.noreply.gitlab.com}"
+        if [ -n "$(git status --porcelain course_syllabis.jsonl)" ]; then
+          git add course_syllabis.jsonl
+          git commit -m "chore: update course_syllabis.jsonl [skip ci]"
+          git push -o ci.skip "https://oauth2:${CI_PUSH_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "HEAD:${CI_COMMIT_BRANCH}"
+        else
+          echo "course_syllabis.jsonl is up to date; nothing to commit."
+        fi
+      fi
+  artifacts:
+    paths:
+      - course_syllabis.jsonl
+    expire_in: 30 days
