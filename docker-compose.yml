@@ -61,9 +61,11 @@ services:
       SEARCH_INDEX: ${SEARCH_INDEX:-index12}
       CONFIG_DIR: /srv/configs
       DATA_DIR: /srv/data
+      COURSE_DATASETS_DIR: /srv/course_datasets
       PYTHONPATH: /srv
     volumes:
       - ./data:/srv/data
+      - ./course_datasets:/srv/course_datasets
       - ./src:/srv/ml_tools
       - ./configs:/srv/configs
       - ./dockerfiles/api/src:/srv/src
@@ -96,7 +98,13 @@ services:
       dockerfile: ./dockerfiles/sagemaker/Dockerfile
     env_file:
       - .env
+    environment:
+      DATA_DIR: /opt/ml/data
+      COURSE_DATASETS_DIR: /opt/ml/course_datasets
+      MEMES_DATASET_DIR: /opt/ml/memes
     volumes:
+      - ./course_datasets:/opt/ml/course_datasets
+      - ${MEMES_DATASET_DIR:-./memes}:/opt/ml/memes
       - ./data:/opt/ml/data
       - ./src:/opt/ml/code
       - ./jupyter_notebooks:/opt/ml/jupyter_notebooks

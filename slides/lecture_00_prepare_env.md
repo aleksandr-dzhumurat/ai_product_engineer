@@ -68,6 +68,112 @@ jupyter notebook jupyter_notebooks --ip 0.0.0.0 --port 8899 \
 
 ## Data preparation
 
+### Датасеты и артефакты
+
+В корне репозитория используются два каталога:
+
+| Каталог | Содержимое | Как получить |
+|---|---|---|
+| `course_datasets/` | Входные датасеты, включая вложенные каталоги `artworks/` и `recsys_hf_dataset_v2/` | Скачать через Git LFS |
+| `memes/` | Изображения мемов для занятия по эмбеддингам изображений; отдельный необязательный датасет | Скачать отдельно через Git LFS |
+| `data/` | Обученные модели, кеши, логи и результаты запусков | Создаются при выполнении практикумов |
+
+По умолчанию код читает датасеты из `course_datasets/`, а артефакты сохраняет в `data/`. Переопределить пути можно переменными `COURSE_DATASETS_DIR` и `DATA_DIR`; для изображений мемов используется `MEMES_DATASET_DIR` (по умолчанию `memes/` в корне репозитория). Сжатые `.csv.gz` и `.jsonl.gz` распаковывать не нужно: код читает их напрямую.
+
+Git LFS хранит в Git небольшие файлы-указатели, а содержимое датасетов — отдельно на LFS-сервере. **Инструкция ниже заработает после публикации автором коммита с датасетами и соответствующих LFS-объектов.** ZIP-архив репозитория может содержать только указатели: используйте команды ниже для получения самих данных.
+
+### Скачать датасеты через Git LFS
+
+Установите Git и [Git LFS](https://git-lfs.com/). Например, на macOS:
+
+```bash
+brew install git-lfs
+```
+
+На Ubuntu / Debian:
+
+```bash
+sudo apt-get update
+sudo apt-get install git-lfs
+```
+
+При первом скачивании клонируйте репозиторий, затем загрузите датасеты. `GIT_LFS_SKIP_SMUDGE=1` откладывает скачивание больших файлов до явной команды `git lfs pull`:
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/aleksandr-dzhumurat/ai_product_engineer.git
+cd ai_product_engineer
+git lfs install --local
+git lfs pull --include="course_datasets/**" --exclude=""
+```
+
+Если репозиторий уже есть, выполните из его корня:
+
+```bash
+git lfs install --local
+GIT_LFS_SKIP_SMUDGE=1 git pull --ff-only
+git lfs pull --include="course_datasets/**" --exclude=""
+```
+
+Проверьте загрузку:
+
+```bash
+git lfs ls-files
+git lfs fsck
+gzip -t course_datasets/Health_and_Personal_Care.jsonl.gz
+```
+
+Если вместо CSV или архива вы видите текст, начинающийся с `version https://git-lfs.github.com/spec/v1`, это LFS-указатель. Выполните `git lfs pull` из корня репозитория. Ошибка `object does not exist` означает, что соответствующий LFS-объект ещё не опубликован; ошибка квоты требует проверки LFS-хранилища владельцем репозитория.
+
+Для отдельного занятия можно скачать только нужные файлы. Например, для e-commerce-практикумов:
+
+```bash
+git lfs pull --include="course_datasets/Health_and_Personal_Care.jsonl.gz,course_datasets/meta_Health_and_Personal_Care.jsonl.gz" --exclude=""
+```
+
+Для занятия `vol_04_deep_dive_12_image_embeddings.ipynb` отдельно скачайте изображения мемов (около 416 МиБ). В основной набор `course_datasets/` они не входят:
+
+```bash
+git lfs pull --include="memes/**" --exclude=""
+```
+
+Остальные занятия не требуют скачивания `memes/`. При обычном клонировании с активным LFS-фильтром Git может скачать все LFS-объекты сразу; используйте показанный выше `GIT_LFS_SKIP_SMUDGE=1`, чтобы выбирать наборы отдельно. В Docker Jupyter каталог доступен как `/opt/ml/memes`; если контейнер уже работал до изменения конфигурации, пересоздайте его:
+
+```bash
+docker compose up -d --no-deps --force-recreate jupyter
+```
+
+### Автору курса: опубликовать датасеты
+
+Правила `course_datasets/**` и `memes/**` уже заданы в `.gitattributes`, а каталог разрешён в `.gitignore`. После установки Git LFS выполните из корня репозитория:
+
+```bash
+git lfs install --local
+git add .gitattributes .gitignore
+git add course_datasets/ memes/
+git add --renormalize course_datasets/ memes/
+git lfs status
+git lfs ls-files
+git diff --cached --stat
+```
+
+`--renormalize` применяет LFS-фильтр к уже отслеживаемым файлам в этих каталогах; историю прошлых коммитов эта команда не переписывает. Проверьте состав подготовленного коммита, затем опубликуйте его:
+
+```bash
+git commit -m "Store course datasets in Git LFS"
+git push origin HEAD
+```
+
+Настроенный командой `git lfs install` hook загружает LFS-объекты при обычном `git push`. Если загрузка прервалась, повторите её и отправку коммита:
+
+```bash
+git lfs push origin HEAD
+git push origin HEAD
+```
+
+Датасеты необходимо опубликовать до того, как студенты начнут выполнять инструкцию скачивания. О хранении и передаче данных: [GitHub LFS billing](https://docs.github.com/en/billing/concepts/product-billing/git-lfs). Настройка и публикация описаны в [инструкции GitHub](https://docs.github.com/en/repositories/working-with-files/managing-large-files/configuring-git-large-file-storage).
+
+### Google Colab: альтернативная загрузка через Google Drive
+
 For Google Colab, go to [Google Drive](https://drive.google.com/drive/my-drive) and create a directory called `ai_product_engineer_course`.
 
 ![Создание каталога курса в Google Drive](img/collab_dir_creation.png)

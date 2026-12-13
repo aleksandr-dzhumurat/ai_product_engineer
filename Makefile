@@ -1,8 +1,11 @@
 CURRENT_DIR = $(shell pwd)
+COURSE_DATASETS_DIR ?= $(CURRENT_DIR)/course_datasets
+MEMES_DATASET_DIR ?= $(CURRENT_DIR)/memes
 # include .env
 export
 
 prepare-dirs:
+	mkdir -p "$(COURSE_DATASETS_DIR)"
 	mkdir -p ${CURRENT_DIR}/data/minio || true && \
     mkdir -p ${CURRENT_DIR}/data/mlflow || true && \
     mkdir -p ${CURRENT_DIR}/data/zinc_data || true && \
@@ -38,6 +41,8 @@ run-sagemaker-train:
 	docker run -it --rm \
 	--env-file ${CURRENT_DIR}/.env  \
 	-e DATA_DIR=/opt/ml/data \
+	-e COURSE_DATASETS_DIR=/opt/ml/course_datasets \
+	-v "$(COURSE_DATASETS_DIR):/opt/ml/course_datasets" \
 	-v "${CURRENT_DIR}/data:/opt/ml/data" \
 	-v "${CURRENT_DIR}/src:/opt/ml/model" \
 	-v "${CURRENT_DIR}/src:/opt/ml/code" \
@@ -47,6 +52,8 @@ run-param-tuning:
 	docker run -it --rm \
 	--env-file ${CURRENT_DIR}/.env  \
 	-e DATA_DIR=/opt/ml/data \
+	-e COURSE_DATASETS_DIR=/opt/ml/course_datasets \
+	-v "$(COURSE_DATASETS_DIR):/opt/ml/course_datasets" \
 	-v "${CURRENT_DIR}/data:/opt/ml/data" \
 	-v "${CURRENT_DIR}/src:/opt/ml/model" \
 	-v "${CURRENT_DIR}/src:/opt/ml/code" \
@@ -57,6 +64,8 @@ run-model-register:
 	docker run -it --rm \
 	--env-file ${CURRENT_DIR}/.env  \
 	-e DATA_DIR=/opt/ml/data \
+	-e COURSE_DATASETS_DIR=/opt/ml/course_datasets \
+	-v "$(COURSE_DATASETS_DIR):/opt/ml/course_datasets" \
 	-v "${CURRENT_DIR}/data:/opt/ml/data" \
 	-v "${CURRENT_DIR}/src:/opt/ml/model" \
 	-v "${CURRENT_DIR}/src:/opt/ml/code" \
@@ -83,6 +92,8 @@ labelstudio:
 run-train:
 	docker run -it --rm \
 	--env-file ${CURRENT_DIR}/.env  \
+	-e COURSE_DATASETS_DIR=/srv/course_datasets \
+	-v "$(COURSE_DATASETS_DIR):/srv/course_datasets" \
 	-v "${CURRENT_DIR}/data:/srv/data" \
 	-v "${CURRENT_DIR}/dockerfiles/api/src:/srv/src" \
 	-v "${CURRENT_DIR}/src:/srv/src/ml_tools" \
@@ -93,6 +104,8 @@ run-service:
 	--env-file ${CURRENT_DIR}/.env  \
 	-e DATA_DIR=/srv/data \
 	-p 8002:8000 \
+	-e COURSE_DATASETS_DIR=/srv/course_datasets \
+	-v "$(COURSE_DATASETS_DIR):/srv/course_datasets" \
 	-v "${CURRENT_DIR}/data:/srv/data" \
 	-v "${CURRENT_DIR}/dockerfiles/api/src:/srv/src" \
 	-v "${CURRENT_DIR}/src:/srv/ml_tools" \
@@ -105,6 +118,8 @@ run-streamlit:
 	-e CONFIG_DIR=/srv/configs \
 	-p 8005:8501 \
 	-v "${CURRENT_DIR}/configs:/srv/configs" \
+	-e COURSE_DATASETS_DIR=/srv/course_datasets \
+	-v "$(COURSE_DATASETS_DIR):/srv/course_datasets" \
 	-v "${CURRENT_DIR}/data:/srv/data" \
 	-v "${CURRENT_DIR}/dockerfiles/api/src:/srv/src" \
 	-v "${CURRENT_DIR}/src:/srv/src/ml_tools" \
@@ -115,7 +130,7 @@ run-streamlit:
 ARTWORKS_PYTHON ?= .venv/bin/python
 ARTWORKS_API_PORT ?= 8000
 ARTWORKS_UI_PORT ?= 8501
-WIKIART_DATA_DIR ?= $(CURRENT_DIR)/data/artworks
+WIKIART_DATA_DIR ?= $(COURSE_DATASETS_DIR)/artworks
 
 .PHONY: artworks-ui
 artworks-ui:

@@ -181,3 +181,5 @@ opencode.jsonc
 reports/
 data_bkp/
 mlruns/
+# course_datasets/ and memes/ are versioned through Git LFS (see .gitattributes).
+# Generated artifacts remain excluded by the data rule above.

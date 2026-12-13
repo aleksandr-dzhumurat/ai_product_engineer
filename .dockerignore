@@ -26,3 +26,9 @@ data/**
 jupyter_notebooks/
 slides/
 *.md
+
+course_datasets/
+course_datasets/**
+memes/
+memes/**
+data_bkp/
