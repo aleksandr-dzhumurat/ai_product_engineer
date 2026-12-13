@@ -22,7 +22,12 @@ Prepare index for ingestion
 python src/rag/files_processing.py --build-index --input-dir slides
 ```
 
-Install Ollama. Check available models:
+Install Ollama and make sure the server is running (the desktop app starts it automatically; on the CLI run `ollama serve` in the background if `ollama list` fails to connect):
+```bash
+ollama serve &
+```
+
+Check available models:
 ```bash
 ollama list
 ```
@@ -101,12 +106,12 @@ PYTHONPATH="$(pwd)" python src/rag/pdf2md.py path/to/document.pdf --output-dir /
 
 # Interface: Telegram Bot
 
-RAG-powered Telegram bot with image OCR support (Qwen2.5-VL via Nebius API):
+RAG-powered Telegram bot with image OCR support (Gemini):
 ```bash
 TG_BOT_TOKEN="..." TG_BOT_DATA="/tmp/tg_images" VECTOR_DB_BACKEND=weaviate DATA_DIR="$(pwd)" python src/rag/tg_bot.py
 ```
 
-Environment variables: `TG_BOT_TOKEN`, `TG_BOT_DATA`, `DATA_DIR`, `LLM_BASE_URL`, `NEBIUS_API_KEY`, `DOTENV_FILE`, `VECTOR_DB_BACKEND`.
+Environment variables: `TG_BOT_TOKEN`, `TG_BOT_DATA`, `DATA_DIR`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_VISION_MODEL`, `DOTENV_FILE`, `VECTOR_DB_BACKEND`.
 
 # Example: Nebius Docs Scraping Pipeline
 
@@ -217,6 +222,9 @@ results = collection.query.hybrid(
 Settings come from `src/rag/agent/config.py`, which loads the repo `.env` file (`DOTENV_FILE` env var selects another one). **`.env` values take priority over the code defaults**, so check it when model/collection settings don't apply. RAG-relevant keys:
 
 ```dotenv
+GEMINI_API_KEY=your_key     # answers in chat.py / tg_bot.py and image OCR
+GEMINI_MODEL=gemini-3.8-flash  # optional, this is the default
+GEMINI_VISION_MODEL=        # optional, defaults to GEMINI_MODEL
 EMBEDDING_MODEL=bge-m3      # Ollama embedding model
 EMBEDDING_SIZE=1024         # must match the model's output dimension
 OLLAMA_HOST=http://localhost:11434
@@ -248,7 +256,7 @@ Ollama >= 0.40 serves embeddings only from dedicated embedding models (e.g. `bge
 ß
 ## LLM Pricing
 
-Nebius Token Factory endpoints and pricing: https://tokenfactory.nebius.com/endpoints
+Gemini API pricing: https://ai.google.dev/gemini-api/docs/pricing
 
 
 ## Docs processing

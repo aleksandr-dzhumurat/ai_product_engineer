@@ -1,8 +1,8 @@
 {
   "backend": "pretrained",
-  "data_dir": "data/recsys_hf_dataset_v2",
-  "output_dir": "artifacts/two_tower_v2",
-  "embedding_cache": "cache/text_embeddings",
+  "data_dir": "course_datasets/recsys_hf_dataset_v2",
+  "output_dir": "data/two_tower_v2",
+  "embedding_cache": "data/recsys_text_embeddings",
   "device": "auto",
   "text_encoder": "sentence-transformers/all-MiniLM-L6-v2",
   "encoder_revision": "main",

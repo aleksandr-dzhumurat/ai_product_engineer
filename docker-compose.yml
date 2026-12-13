@@ -125,7 +125,7 @@ services:
     ports:
       - "${CHROMA_PORT:-8000}:8000"
     volumes:
-      - ./data/chroma:/chroma/chroma
+      - ./data/chroma:/data  # Chroma >= 1.0 persists here
     restart: unless-stopped
   weaviate:
     image: cr.weaviate.io/semitechnologies/weaviate:latest

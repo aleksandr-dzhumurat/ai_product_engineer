@@ -1,9 +1,8 @@
-"""Nebius LLM client (OpenAI-compatible) for notebooks and src scripts.
+"""Groq LLM client for notebooks and src scripts.
 
 Structured after src/scraping/llm_client.py. All chat completions go through
-the Nebius API with NEBIUS_API_KEY; the base URL and default model can be
-overridden via LLM_BASE_URL / LLM_MODEL (or NEBIUS_BASE_URL / NEBIUS_MODEL)
-in .env.
+the Groq API with GROQ_API_KEY; the default model can be overridden via
+GROQ_MODEL in .env.
 """
 from __future__ import annotations
 
@@ -15,9 +14,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import backoff
-import openai
+import groq
 from dotenv import load_dotenv
-from openai import OpenAI
+from groq import Groq
 
 log = logging.getLogger(__name__)
 
@@ -28,20 +27,13 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 
 class Config:
-    NEBIUS_API_KEY: str = os.environ.get("NEBIUS_API_KEY", "")
-    NEBIUS_BASE_URL: str = (
-        os.environ.get("LLM_BASE_URL")
-        or os.environ.get("NEBIUS_BASE_URL", "https://api.tokenfactory.nebius.com/v1/")
-    )
-    NEBIUS_MODEL: str = (
-        os.environ.get("LLM_MODEL")
-        or os.environ.get("NEBIUS_MODEL", "google/gemma-3-27b-it")
-    )
+    GROQ_API_KEY: str = os.environ.get("GROQ_API_KEY", "")
+    GROQ_MODEL: str = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
 
 
 config = Config()
-if not config.NEBIUS_API_KEY:
-    log.warning("NEBIUS_API_KEY is not set - generate() calls will fail")
+if not config.GROQ_API_KEY:
+    log.warning("GROQ_API_KEY is not set - generate() calls will fail")
 
 
 class RetryableAPIError(Exception):
@@ -72,56 +64,53 @@ def generate_id(seed=None, limit=None):
     return res
 
 
-g_client = None
+g_groq_client = None
 
 
-def get_nebius_client() -> OpenAI:
-    global g_client
-    if g_client is None:
-        g_client = OpenAI(
-            base_url=config.NEBIUS_BASE_URL,
-            api_key=config.NEBIUS_API_KEY,
-        )
-    return g_client
+def get_groq_client() -> Groq:
+    global g_groq_client
+    if g_groq_client is None:
+        g_groq_client = Groq(api_key=config.GROQ_API_KEY)
+    return g_groq_client
 
 
 def validate_credentials() -> None:
-    """Make one minimal Nebius call at startup so a bad/expired
-    NEBIUS_API_KEY aborts immediately with a clear error, instead of only
+    """Make one minimal Groq call at startup so a bad/expired
+    GROQ_API_KEY aborts immediately with a clear error, instead of only
     surfacing later inside a generate() call."""
     try:
-        generate(get_nebius_client(), "ping", system_prompt="Reply with just: pong")
+        generate(get_groq_client(), "ping", system_prompt="Reply with just: pong")
     except Exception as e:
         if _is_invalid_key_error(e):
-            raise RuntimeError(f"NEBIUS_API_KEY rejected by Nebius ({config.NEBIUS_MODEL}): {e}") from e
+            raise RuntimeError(f"GROQ_API_KEY rejected by Groq ({config.GROQ_MODEL}): {e}") from e
         log.warning(
-            "⚠️  Nebius credential check failed with a non-auth error (%s: %s) - continuing, this may be transient",
+            "⚠️  Groq credential check failed with a non-auth error (%s: %s) - continuing, this may be transient",
             type(e).__name__, e,
         )
 
 
 def _is_invalid_key_error(exc) -> bool:
-    return isinstance(exc, openai.AuthenticationError)
+    return isinstance(exc, groq.AuthenticationError)
 
 
 def _log_giveup(details):
     exc = details["exception"]
     if _is_invalid_key_error(exc):
-        log.error("🔑 NEBIUS_API_KEY is invalid or rejected by Nebius — check the key in .env. Details: %s", exc)
+        log.error("🔑 GROQ_API_KEY is invalid or rejected by Groq — check the key in .env. Details: %s", exc)
     else:
-        log.error("❌ All %d Nebius attempts failed: %s", details["tries"], exc)
+        log.error("❌ All %d Groq attempts failed: %s", details["tries"], exc)
 
 
 @backoff.on_exception(
     backoff.expo,
-    (RetryableAPIError, openai.APIError),
+    (RetryableAPIError, groq.APIError),
     max_tries=5,
     max_time=60,
-    giveup=lambda e: isinstance(e, openai.APIError) and not isinstance(e, (openai.RateLimitError, openai.APIConnectionError, openai.InternalServerError)),
+    giveup=lambda e: isinstance(e, groq.APIError) and not isinstance(e, (groq.RateLimitError, groq.APIConnectionError, groq.InternalServerError)),
     on_giveup=_log_giveup,
 )
 def generate(api_client, user_prompt, system_prompt="You are a helpful assistant for business analytics", model=None):
-    model = model or config.NEBIUS_MODEL
+    model = model or config.GROQ_MODEL
     response = api_client.chat.completions.create(
         model=model,
         temperature=0.3,
@@ -141,7 +130,7 @@ def generate(api_client, user_prompt, system_prompt="You are a helpful assistant
         finish_reason = getattr(choice, "finish_reason", "unknown") if choice is not None else "unknown"
         if finish_reason == "content_filter":
             log.warning(
-                "⚠️  CONTENT BLOCKED by Nebius API. Input text (first 300 chars): %s",
+                "⚠️  CONTENT BLOCKED by Groq API. Input text (first 300 chars): %s",
                 user_prompt[:300],
             )
             # Don't retry blocked content - it's permanent
@@ -180,4 +169,4 @@ def prompt_generation(candidates):
 def recs_generation(candidates):
     candidates = '\n'.join(["item_id: %s; review: %s" % (i['asin'], i['content']) for i in candidates])
     prompt = prompt_generation(candidates)
-    return generate(get_nebius_client(), user_prompt=prompt)
+    return generate(get_groq_client(), user_prompt=prompt)

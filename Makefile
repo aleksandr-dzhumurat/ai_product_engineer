@@ -195,7 +195,7 @@ run-tg-interviewer:
 	DOTENV_FILE=${CURRENT_DIR}/.env \
 	uv run python src/rag/tg_bot.py --mode rag
 
-run-english-teacher:
+run-quiz-assistant:
 	DATA_DIR=${CURRENT_DIR}/data \
 	PYTHONPATH=${CURRENT_DIR}/src \
 	DOTENV_FILE=${CURRENT_DIR}/.env \

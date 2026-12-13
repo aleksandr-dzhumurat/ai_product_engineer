@@ -20,7 +20,7 @@ Usage::
 
     PYTHONPATH="$(pwd)" python src/scraping/feed.py
     PYTHONPATH="$(pwd)" python src/scraping/feed.py --force     # run one cycle now, then resume the weekly wait loop
-    PYTHONPATH="$(pwd)" python src/scraping/feed.py --generate  # build a digest, send it to Telegram, print it, and exit (needs NEBIUS_API_KEY, TG_BOT_TOKEN)
+    PYTHONPATH="$(pwd)" python src/scraping/feed.py --generate  # build a digest, send it to Telegram, print it, and exit (needs GROQ_API_KEY, TG_BOT_TOKEN)
 """
 from __future__ import annotations
 
@@ -132,25 +132,26 @@ def find_last_scrape_completion(events_path: Path) -> tuple[str, datetime] | Non
     return last
 
 
-def hours_until_next_run(now: datetime) -> float:
+def next_run_after(now: datetime) -> datetime:
+    """Return the next scheduled Tuesday TARGET_HOUR:TARGET_MINUTE strictly after `now`."""
     candidate = now.replace(hour=TARGET_HOUR, minute=TARGET_MINUTE, second=0, microsecond=0)
     candidate += timedelta(days=(TARGET_WEEKDAY - now.weekday()) % 7)
     if candidate <= now:
         candidate += timedelta(days=7)
-    return (candidate - now).total_seconds() / 3600
+    return candidate
 
 
-def check_day_of_week() -> None:
-    """Heartbeat log of the current day/hour - informational only, doesn't
-    itself gate whether a scrape runs (see main: the actual trigger check
-    happens after the sleep, not here). Only logs on the hour - the
-    scheduler loop itself polls every TRIGGER_POLL_SECONDS (to land on
-    TARGET_MINUTE), which would otherwise spam this line every minute."""
-    now = datetime.now()
-    if now.minute != 0:
-        return
-    hours_left = hours_until_next_run(now)
-    logger.info(f"Tick: {now.strftime('%A')} {now.hour:02d}:00, hours until next run: {hours_left:.2f}")
+def hours_until_next_run(now: datetime) -> float:
+    return (next_run_after(now) - now).total_seconds() / 3600
+
+
+def log_hourly_tick(now: datetime, next_run: datetime, last_tick_hour: datetime | None) -> datetime:
+    """Log one heartbeat per hour and return the updated `last_tick_hour`."""
+    current_hour = now.replace(minute=0, second=0, microsecond=0)
+    if current_hour != last_tick_hour:
+        hours_left = (next_run - now).total_seconds() / 3600
+        logger.info(f"Tick: {now.strftime('%A')} {now.hour:02d}:00, hours until next run: {hours_left:.2f}")
+    return current_hour
 
 
 def run_scrape_cycle(events_path: Path, sources_path: Path, cache_path: Path) -> None:
@@ -221,7 +222,7 @@ def digest_watchdog_loop(events_path: Path) -> None:
     main(): every hour, check whether the most recent scrape cycle (both
     legs - see the 'scraping run complete' push at the end of
     run_scrape_cycle) finished within the last hour, and if so - once per
-    run_id - generate the digest (Nebius, via llm_client) and send it to
+    run_id - generate the digest (Groq, via llm_client) and send it to
     Telegram (tg_pusher), exactly like `feed.py --generate` does by hand.
     Decoupled from the weekly trigger itself so a scrape kicked off with
     --force, or one that runs long, still gets its digest sent without
@@ -301,12 +302,24 @@ def main() -> None:
         logger.info("--force given: running scrape cycle immediately")
         run_scrape_cycle(events_path, SOURCES_PATH, ARTICLE_DATE_CACHE_PATH)
 
+    next_run = next_run_after(datetime.now())
+    last_tick_hour = datetime.now().replace(minute=0, second=0, microsecond=0)
+    logger.info(
+        f"Next scheduled run: {next_run.strftime('%A %Y-%m-%d %H:%M:%S')} "
+        f"(in {(next_run - datetime.now()).total_seconds() / 3600:.2f}h)"
+    )
+
     while True:
-        check_day_of_week()
-        time.sleep(TRIGGER_POLL_SECONDS)
         now = datetime.now()
-        if now.weekday() == TARGET_WEEKDAY and now.hour == TARGET_HOUR and now.minute == TARGET_MINUTE:
+        if now >= next_run:
             run_scrape_cycle(events_path, SOURCES_PATH, ARTICLE_DATE_CACHE_PATH)
+            next_run = next_run_after(datetime.now())
+            last_tick_hour = datetime.now().replace(minute=0, second=0, microsecond=0)
+            continue
+
+        last_tick_hour = log_hourly_tick(now, next_run, last_tick_hour)
+        sleep_seconds = min(TRIGGER_POLL_SECONDS, max(0.5, (next_run - now).total_seconds()))
+        time.sleep(sleep_seconds)
 
 
 if __name__ == "__main__":

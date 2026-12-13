@@ -762,13 +762,17 @@ def collect_artwork_urls(
 def pipeline(
     data_dir: str | Path | None = None, *, artworks_per_artist: int | None = None,
     artwork_download_workers: int = DEFAULT_ARTWORK_DOWNLOAD_WORKERS,
+    cache_dir: str | Path | None = None,
 ) -> Path:
     """Run the six WikiArt stages in order and return the quality report path."""
     if artworks_per_artist is not None and artworks_per_artist < 1:
         raise ValueError('artworks_per_artist must be positive')
     if artwork_download_workers < 1:
         raise ValueError('artwork_download_workers must be positive')
-    data_dir = Path(data_dir if data_dir is not None else os.environ.get('DATA_DIR', 'data'))
+    project_root = Path(__file__).resolve().parents[2]
+    data_dir = Path(data_dir) if data_dir is not None else Path(os.environ.get('COURSE_DATASETS_DIR', project_root / 'course_datasets')) / 'artworks'
+    cache_dir = Path(cache_dir) if cache_dir is not None else Path(os.environ.get('DATA_DIR', project_root / 'data')) / 'artworks'
+    cache_dir.mkdir(parents=True, exist_ok=True)
     data_dir.mkdir(parents=True, exist_ok=True)
     artist_pages = data_dir / '06_artists_pages.csv'
     artist_info = data_dir / '06_artists_info.csv'
@@ -776,17 +780,17 @@ def pipeline(
     artwork_urls = data_dir / '06_artists_artworks.jsonl'
     content_db = data_dir / '06_content_db.csv.gz'
     tags_db = data_dir / '06_tags_db.csv.gz'
-    raw_html = data_dir / 'artworks_raw_html'
+    raw_html = cache_dir / 'artworks_raw_html'
     descriptions = data_dir / 'artworks_json'
-    stats_path = data_dir / 'artworks_json_descriptive_stats.json'
+    stats_path = cache_dir / 'artworks_json_descriptive_stats.json'
 
     logger.info('1/6 Collect artist pages')
     get_artists_pages(artist_pages)
     logger.info('2/6 Collect artist info')
-    get_artists_info(artist_pages, artist_info, artist_bios, root_data_dir=data_dir)
+    get_artists_info(artist_pages, artist_info, artist_bios, root_data_dir=cache_dir)
     logger.info('3/6 Collect artwork URLs')
     collect_artwork_urls(
-        artist_pages, artwork_urls, data_dir, artworks_per_artist,
+        artist_pages, artwork_urls, cache_dir, artworks_per_artist,
         artwork_download_workers=artwork_download_workers,
     )
     logger.info('4/6 Merge dataset')
@@ -801,7 +805,8 @@ def pipeline(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--data-dir', type=Path, help='Output and cache directory (default: $DATA_DIR or data).')
+    parser.add_argument('--data-dir', type=Path, help='Dataset output directory (default: $COURSE_DATASETS_DIR/artworks).')
+    parser.add_argument('--cache-dir', type=Path, help='HTML cache and quality report (default: $DATA_DIR/artworks).')
     parser.add_argument('--artworks-per-artist', type=int, help='Optional positive limit per artist.')
     parser.add_argument(
         '--artwork-download-workers', type=int, default=DEFAULT_ARTWORK_DOWNLOAD_WORKERS,
@@ -813,7 +818,7 @@ def main() -> None:
     if args.artwork_download_workers < 1:
         parser.error('--artwork-download-workers must be positive')
     pipeline(
-        args.data_dir, artworks_per_artist=args.artworks_per_artist,
+        args.data_dir, cache_dir=args.cache_dir, artworks_per_artist=args.artworks_per_artist,
         artwork_download_workers=args.artwork_download_workers,
     )
 

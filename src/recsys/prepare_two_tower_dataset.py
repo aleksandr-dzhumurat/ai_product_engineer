@@ -1,12 +1,13 @@
 """Build temporal HF-compatible Parquet data for next-item recommendation.
 
-python src/recsys/prepare_two_tower_dataset.py --input data/Health_and_Personal_Care.jsonl.gz
-python src/recsys/prepare_two_tower_dataset.py --dataset-dir data/recsys_hf_dataset \
+python src/recsys/prepare_two_tower_dataset.py --input course_datasets/Health_and_Personal_Care.jsonl.gz
+python src/recsys/prepare_two_tower_dataset.py --dataset-dir course_datasets/recsys_hf_dataset \
     --cloud-bundle data/cloud/recsys-two-tower-run
 
 Creates an optional portable directory and sibling .tar.gz without uploading or training.
 """
 import argparse
+import os
 from collections import Counter, defaultdict
 import gzip
 import hashlib
@@ -185,10 +186,10 @@ a storage convention; it includes items from every temporal period.
 from datasets import load_dataset
 
 data = load_dataset("parquet", data_files={
-    split: f"data/recsys_hf_dataset/interactions/{split}.parquet"
+    split: f"course_datasets/recsys_hf_dataset/interactions/{split}.parquet"
     for split in ("train", "validation", "test")
 })
-items = load_dataset("parquet", data_files="data/recsys_hf_dataset/catalog/items.parquet")["train"]
+items = load_dataset("parquet", data_files="course_datasets/recsys_hf_dataset/catalog/items.parquet")["train"]
 # After uploading the folder: load_dataset("OWNER/REPO", "interactions")
 # And: load_dataset("OWNER/REPO", "catalog")
 ```
@@ -237,7 +238,7 @@ def main():
     root = Path(__file__).resolve().parent
     command = [sys.executable, str(root / 'src/recsys/train_two_twowers.py'),
                '--config', str(root / 'training_config.json'),
-               '--data-dir', str(root / 'data/recsys_hf_dataset'),
+               '--data-dir', str(root / 'course_datasets/recsys_hf_dataset'),
                '--output-dir', str(root / json.loads((root / 'training_config.json').read_text())['output_dir'])]
     subprocess.run(command + sys.argv[1:], cwd=root, check=True)
 
@@ -261,7 +262,7 @@ def build_cloud_bundle(dataset_dir, output, training_config=None, embedding_arch
     source_dir = Path(__file__).resolve().parent
     code_files = ['train_two_twowers.py', 'two_tower_pretrained.py', 'prepare_two_tower_dataset.py',
                   'requirements.two_tower.txt', 'README_two_tower.md']
-    sources = [(dataset_dir / name, Path('data/recsys_hf_dataset') / name)
+    sources = [(dataset_dir / name, Path('course_datasets/recsys_hf_dataset') / name)
                for name in dataset_files]
     sources += [(source_dir / name, Path('src/recsys') / name) for name in code_files]
     training_config = Path(training_config) if training_config else source_dir / 'two_tower_config.json'
@@ -382,7 +383,7 @@ same queries/catalog; metrics include warm/cold item and history-length groups.
 Results go to the output_dir in training_config.json. For another run choose --output-dir explicitly.
 For final reporting only, add --evaluate-test after fixing the experiment setup.
 Default runs do not evaluate test. Full validation: --eval-max-queries 0.
-See src/recsys/README_two_tower.md and data/recsys_hf_dataset/README.md for the
+See src/recsys/README_two_tower.md and course_datasets/recsys_hf_dataset/README.md for the
 architecture, history protocol, filtering and limitations of catalog availability.
 
 bundle_manifest.json lists SHA-256 hashes of all payload files. This is a snapshot
@@ -423,9 +424,9 @@ Building this package neither uploads data nor starts training.
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--input', type=Path, default=Path('data/Health_and_Personal_Care.jsonl.gz'))
-    p.add_argument('--metadata', type=Path, default=Path('data/meta_Health_and_Personal_Care.jsonl.gz'))
-    p.add_argument('--output', type=Path, default=Path('data/recsys_hf_dataset'))
+    p.add_argument('--input', type=Path, default=Path(os.getenv('COURSE_DATASETS_DIR', 'course_datasets')) / 'Health_and_Personal_Care.jsonl.gz')
+    p.add_argument('--metadata', type=Path, default=Path(os.getenv('COURSE_DATASETS_DIR', 'course_datasets')) / 'meta_Health_and_Personal_Care.jsonl.gz')
+    p.add_argument('--output', type=Path, default=Path(os.getenv('COURSE_DATASETS_DIR', 'course_datasets')) / 'recsys_hf_dataset')
     p.add_argument('--min-rating', type=float, default=4.0)
     p.add_argument('--max-history', type=int, default=20)
     p.add_argument('--min-history', type=int, default=1)

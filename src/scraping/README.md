@@ -1,5 +1,7 @@
 # Blog scraping
 
+Подробные инструкции на русском: [запуск scraping, окружение, `.env`, планировщик и деплой](scraping_docs/README.md), [WikiArt и ArtSwipe](scraping_docs/wikiart.md).
+
 [`feed.py`](feed.py) runs two scraping passes every Tuesday at 09:15 local time. The first uses RSS/Atom or direct HTML fetching. The second uses headless Chromium to capture blog index pages that need JavaScript to render. The browser saves snapshots; a separate parser extracts posts without opening the individual articles.
 
 ## How headless capture works
@@ -38,54 +40,4 @@ Capture and parsing are separate commands, so you can rerun the parser on saved 
 
 See [the blog scraping notes](scraping_docs/blogposts.md) for more on the two passes and the shared event log.
 
-## WikiArt dataset
-
-The [WikiArt pipeline](scrape_wikiart.py) runs separately from the blog scheduler. It fetches HTML over HTTP without Chromium and collects image URLs, not image files.
-
-### Run and resume
-
-After installing the scraping requirements above, run from the repository root:
-
-```sh
-mkdir -p data/artworks
-src/scraping/.venv/bin/python -u src/scraping/scrape_wikiart.py \
-  --data-dir data/artworks --artwork-download-workers 8 \
-  >> data/artworks/wikiart_run_gzip.log 2>&1
-```
-
-Watch progress from another terminal with `tail -f data/artworks/wikiart_run_gzip.log`. The default is four download threads; the flag changes artwork-page downloads only. Use `--artworks-per-artist N` to limit pages per artist, preferably with a separate `--data-dir` so a trial run does not overwrite full-run outputs.
-
-To resume after stopping, rerun with the **same `--data-dir`**. Existing `.html` and `.html.gz` artwork pages are reused; only missing pages are downloaded. New pages are saved individually as `.html.gz`, and the parser reads them without unpacking to disk. The download counter starts over for the remaining queue, not the entire cache. Do not run two scrapers against the same directory. Reduce concurrency if WikiArt returns HTTP 429 or timeouts increase.
-
-### Stages and outputs
-
-All paths below are relative to `--data-dir`.
-
-| Stage | Output |
-| --- | --- |
-| 1. Collect artist pages | `06_artists_pages.csv` |
-| 2. Collect artist metadata and biographies | `06_artists_info.csv`, `06_artists_wiki_texts.csv` |
-| 3. Collect artwork pages and image URLs | Listings in `art_links_lists/`, HTML in `artworks_raw_html/`, and `06_artists_artworks.jsonl` |
-| 4. Build the merged dataset and tag vocabulary | `06_content_db.csv.gz`, `06_tags_db.csv.gz` |
-| 5. Extract artwork descriptions | `artworks_json/*.json`, generated with two worker processes; existing JSON files are skipped |
-| 6. Build the quality report | `artworks_json_descriptive_stats.json` |
-
-### Download speed and disk usage
-
-The main cost is waiting for one HTTP response per uncached artwork, not transferring a large file. In a spot check, a roughly 52 KB response took about one second to deliver its first byte, including on a reused connection. One live run measured about 3.2 pages/s with four threads and 6.2 pages/s with eight threads and gzip. At that rate, 180,000 uncached pages take roughly eight hours to download, before parsing and dataset generation.
-
-Gzip reduces disk usage, not server response time. On a sample of 2,374 cached pages, it reduced storage from about 816 MiB to 143 MiB (83%). Both speed and compression vary with the pages and the site.
-
-### Serve scraped content
-
-After step 4 finishes, start the recommendation API from the repository root using an environment with the root `requirements.txt` installed:
-
-```sh
-WIKIART_DATA_DIR=data/artworks python -m uvicorn src.recsys.content_api:app
-```
-
-The API loads `06_artists_info.csv`, `06_content_db.csv.gz`, and `06_tags_db.csv.gz` on startup. It reads image URLs from the merged CSV and does not require per-artwork JSON or the final stats report. Set `WIKIART_DATA_DIR` to the same directory passed to the scraper's `--data-dir`.
-
-For the ArtSwipe interface, run `make artworks-ui` from the repository root and open <http://127.0.0.1:8501>. This starts both FastAPI and Streamlit using `.venv/bin/python`; press Ctrl+C to stop both. Override `ARTWORKS_API_PORT`, `ARTWORKS_UI_PORT`, or `WIKIART_DATA_DIR` on the `make` command line if needed. User actions are stored in memory and reset when the API stops.
-
-See the [scraper refactoring plan](scraping_docs/refactoring_plan.md) for implementation notes.
+WikiArt dataset collection, resume behavior, outputs, and serving instructions are documented in [WikiArt and ArtSwipe](scraping_docs/wikiart.md).

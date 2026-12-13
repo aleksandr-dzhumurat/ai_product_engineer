@@ -72,21 +72,23 @@ Observations — это **способ, с помощью которого Agent
 ### Ссылки
 
 - [https://ai.pydantic.dev/](https://ai.pydantic.dev/)
-- [PydanticAI: интеграция с Nebius (Token Factory)](https://docs.tokenfactory.nebius.com/integrations/agents/pydantic)
+- [PydanticAI: интеграция с Groq](https://ai.pydantic.dev/models/groq/)
 - [pydantic-deepagents](https://github.com/vstorm-co/pydantic-deepagents)
 
 #### Пример: Agent с поиском через DuckDuckGo
 
-Как настроить модель через `OpenAIChatModel` + `NebiusProvider` (OpenAI-совместимый API):
+Как настроить модель через `GroqModel` + `GroqProvider`. Ключ `GROQ_API_KEY` можно получить в [консоли Groq](https://console.groq.com/keys).
+
+Модель `openai/gpt-oss-20b` выбрана не случайно: она обучена вызывать Tools. Обычная chat-модель может зациклиться и повторять один и тот же вызов — разбор на реальном примере есть в [README к агентам](../dockerfiles/agent/README.md).
 
 ```python
 from pydantic_ai import Agent
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.nebius import NebiusProvider
+from pydantic_ai.models.groq import GroqModel
+from pydantic_ai.providers.groq import GroqProvider
 
-model = OpenAIChatModel(
-    "Qwen/Qwen3-30B-A3B-Instruct-2507",
-    provider=NebiusProvider(api_key=NEBIUS_API_KEY),
+model = GroqModel(
+    "openai/gpt-oss-20b",
+    provider=GroqProvider(api_key=GROQ_API_KEY),
 )
 
 
@@ -158,7 +160,7 @@ PydanticAI построен на **нативном tool calling**: назван
 - **Типобезопасность (Type Safety):** схема Tool и валидация аргументов строятся на pydantic — рассинхронизация кода и схемы исключена.
 - **Валидация (Validation):** некорректные аргументы от LLM перехватываются до выполнения Tool.
 - **Композиционность (Composability):** Tools легко комбинировать, тестировать и повторно использовать — это обычные функции.
-- **Провайдер-независимость (Provider-agnostic):** один и тот же Agent работает с OpenAI, Anthropic, Google, Groq, Nebius и любым OpenAI-совместимым API.
+- **Провайдер-независимость (Provider-agnostic):** один и тот же Agent работает с OpenAI, Anthropic, Google, Groq и любым OpenAI-совместимым API.
 
 ![agent_run.png](img/agent_run.png)
 
@@ -166,12 +168,12 @@ PydanticAI построен на **нативном tool calling**: назван
 
     ```python
     from pydantic_ai import Agent
-    from pydantic_ai.models.openai import OpenAIChatModel
-    from pydantic_ai.providers.nebius import NebiusProvider
+    from pydantic_ai.models.groq import GroqModel
+    from pydantic_ai.providers.groq import GroqProvider
 
-    model = OpenAIChatModel(
-        "Qwen/Qwen3-30B-A3B-Instruct-2507",
-        provider=NebiusProvider(api_key=NEBIUS_API_KEY),
+    model = GroqModel(
+        "openai/gpt-oss-20b",
+        provider=GroqProvider(api_key=GROQ_API_KEY),
     )
 
     agent = Agent(model, tools=[duckduckgo_search])
@@ -433,29 +435,33 @@ print(f"requests={usage.requests} total_tokens={usage.total_tokens}")
 #### Интеграция модели
 
 ```python
-from openai import AsyncOpenAI
+import os
+
 from pydantic_ai import Agent
+from pydantic_ai.models.groq import GroqModel
 from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.nebius import NebiusProvider
+from pydantic_ai.providers.groq import GroqProvider
+from pydantic_ai.providers.openai import OpenAIProvider
 
-# вариант 1: строка модели "provider:model"
-agent = Agent("openai:gpt-4o")
+GROQ_API_KEY = os.environ["GROQ_API_KEY"]
 
-# вариант 2: стандартный endpoint Nebius
-model = OpenAIChatModel(
-    "Qwen/Qwen3-30B-A3B-Instruct-2507",
-    provider=NebiusProvider(api_key=NEBIUS_API_KEY),
+# вариант 1: строка модели "provider:model", ключ берётся из переменной GROQ_API_KEY
+model = "groq:openai/gpt-oss-20b"
+
+# вариант 2: модель и провайдер заданы явно
+model = GroqModel(
+    "openai/gpt-oss-20b",
+    provider=GroqProvider(api_key=GROQ_API_KEY),
 )
 
-# вариант 3: произвольный OpenAI-совместимый endpoint — свой AsyncOpenAI-клиент
-provider = NebiusProvider(
-    api_key=NEBIUS_API_KEY,
-    openai_client=AsyncOpenAI(
-        base_url="https://api.studio.nebius.com/v1",
-        api_key=NEBIUS_API_KEY,
+# вариант 3: произвольный OpenAI-совместимый endpoint — меняем только base_url
+model = OpenAIChatModel(
+    "openai/gpt-oss-20b",
+    provider=OpenAIProvider(
+        base_url="https://api.groq.com/openai/v1",
+        api_key=GROQ_API_KEY,
     ),
 )
-model = OpenAIChatModel("Qwen/Qwen3-30B-A3B-Instruct-2507", provider=provider)
 
 agent = Agent(model)
 result = agent.run_sync("Hello, how are you?")
@@ -465,12 +471,12 @@ print(result.output)
 ### PydanticAI
 
 - [https://ai.pydantic.dev/](https://ai.pydantic.dev/)
-- [PydanticAI: интеграция с Nebius (Token Factory)](https://docs.tokenfactory.nebius.com/integrations/agents/pydantic)
+- [PydanticAI: интеграция с Groq](https://ai.pydantic.dev/models/groq/)
 - [pydantic-deepagents](https://github.com/vstorm-co/pydantic-deepagents)
 
 Основные элементы, из которых строятся Agents в PydanticAI:
 
-- **Model + Provider:** LLM-движок. Поддерживаются OpenAI, Anthropic, Google, Groq, Mistral, а также любой OpenAI-совместимый API — например, Nebius через `NebiusProvider`.
+- **Model + Provider:** LLM-движок. Поддерживаются OpenAI, Anthropic, Google, Groq, Mistral, а также любой OpenAI-совместимый API — через `OpenAIProvider` с нужным `base_url`.
 - **Agent:** центральный объект системы: инструкции, Tools, dependencies и тип результата в одном месте.
 - **Tools:** обычные Python-функции. JSON-schema и описание генерируются автоматически из type hints и docstring, аргументы валидируются через pydantic.
 - **Dependencies:** типизированный контекст (`deps_type`) — клиенты API, retriever'ы, конфигурация. Доступны в Tools через `RunContext`.
@@ -480,12 +486,12 @@ print(result.output)
     ```python
     import asyncio
     from pydantic_ai import Agent
-    from pydantic_ai.models.openai import OpenAIChatModel
-    from pydantic_ai.providers.nebius import NebiusProvider
+    from pydantic_ai.models.groq import GroqModel
+    from pydantic_ai.providers.groq import GroqProvider
 
-    model = OpenAIChatModel(
-        "Qwen/Qwen3-30B-A3B-Instruct-2507",
-        provider=NebiusProvider(api_key=NEBIUS_API_KEY),
+    model = GroqModel(
+        "openai/gpt-oss-20b",
+        provider=GroqProvider(api_key=GROQ_API_KEY),
     )
 
     agent = Agent(

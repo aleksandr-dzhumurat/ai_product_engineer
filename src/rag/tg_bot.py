@@ -1,6 +1,6 @@
 """Telegram bot with RAG-powered answers, image saving, and vision OCR.
 
-Uses moonshotai/Kimi-K2.6 via Nebius API for text extraction from images.
+Uses Gemini (GEMINI_API_KEY) for answers and for text extraction from images.
 
 Usage:
     TG_BOT_TOKEN="..." TG_BOT_DATA="/tmp/tg_images" DATA_DIR="$(pwd)" python src/rag/tg_bot.py
@@ -65,13 +65,12 @@ def _ask_eng(question: str) -> dict:
             {"role": "system", "content": prompts.TOEFL_SYSTEM},
             {"role": "user", "content": prompts.TOEFL_USER.format(question=question)},
         ],
-        temperature=0.0,
     )
     return {"answer": response.choices[0].message.content.strip()}
 
 
 def _extract_text_from_image(file_path: Path) -> tuple[str, int, int]:
-    """Extract text from an image using the configured vision model via Nebius API.
+    """Extract text from an image using the configured Gemini vision model.
 
     Returns (extracted_text, input_tokens, output_tokens).
     """
@@ -100,11 +99,8 @@ def _extract_text_from_image(file_path: Path) -> tuple[str, int, int]:
                 ],
             }
         ],
-        # Kimi-K2.6 is a reasoning model: it spends completion tokens on a
-        # hidden "reasoning" pass before writing the final answer, and the
-        # "be precise, don't guess" instruction makes it deliberate more
-        # (observed ~4000 reasoning tokens on a dense screenshot), so this
-        # needs generous headroom above that.
+        # Gemini 3 thinks before answering, so leave generous headroom: a
+        # reply cut off mid-reasoning comes back with no content (see below).
         max_tokens=16384,
     )
     input_tokens = 0

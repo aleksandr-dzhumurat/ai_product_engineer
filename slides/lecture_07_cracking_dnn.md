@@ -64,9 +64,7 @@ a = relu(z)  # активация
 
 1. Считаем ошибку (loss) на выходе. Например, для бинарной классификации используется бинарная кросс-энтропия ($y$ — истинные метки, $\hat{y}$ — предсказания модели):
 
-   $$
-L = -\sum \left[ y \cdot \log(\hat{y}) + (1 - y) \cdot \log(1 - \hat{y}) \right]
-$$
+   $L = -\sum \left[ y \cdot \log(\hat{y}) + (1 - y) \cdot \log(1 - \hat{y}) \right]$.
 
    Для многоклассовой классификации: $L = -\sum_k y_k \log \hat{y}_k$.
 2. Берём производную loss по каждому параметру ($W, b$) через правило цепочки (chain rule).
@@ -110,11 +108,11 @@ $$
 Численная проверка при $x = 1,\ z = 2$ (тогда $u = 2$, $v = 4$):
 
 $$
-\left.\frac{\partial f}{\partial x}\right|_{x=1,\, z=2} = \cos(4) \cdot 2(1 \cdot 2) \cdot 2 = 8\cos 4 \approx -5.23
+\left.\frac{\partial f}{\partial x}\right|_{x=1, z=2} = \cos(4) \cdot 2(1 \cdot 2) \cdot 2 = 8\cos 4 \approx -5.23
 $$
 
 $$
-\left.\frac{\partial f}{\partial z}\right|_{x=1,\, z=2} = \cos(4) \cdot 2(1 \cdot 2) \cdot 1 = 4\cos 4 \approx -2.61
+\left.\frac{\partial f}{\partial z}\right|_{x=1, z=2} = \cos(4) \cdot 2(1 \cdot 2) \cdot 1 = 4\cos 4 \approx -2.61
 $$
 
 Именно так работает backprop: сначала прямой проход вычисляет $u, v, f$ и запоминает их, затем обратный проход перемножает локальные производные каждого узла.
@@ -331,7 +329,7 @@ VAE одновременно оптимизирует две цели:
 - **KL-дивергенция**: насколько распределение в латентном пространстве близко к стандартному нормальному распределению.
 
 $$
-L = \underbrace{\lVert x - \hat{x} \rVert^2}_{\text{реконструкция}} + \underbrace{D_{KL}\big(q(z \mid x) \,\Vert\, \mathcal{N}(0, I)\big)}_{\text{регуляризация}}
+L = \underbrace{\lVert x - \hat{x} \rVert^2}_{\text{реконструкция}} + \underbrace{D_{KL}\big(q(z \mid x)  \Vert  \mathcal{N}(0, I)\big)}_{\text{регуляризация}}
 $$
 
 Для гауссовского кодировщика KL-слагаемое считается в явном виде: $-\tfrac{1}{2}\sum\left(1 + \log\sigma^2 - \mu^2 - \sigma^2\right)$.

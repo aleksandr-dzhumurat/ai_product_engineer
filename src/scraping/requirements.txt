@@ -11,9 +11,10 @@ requests                # HTTP fetching: blog_rss_scrapers.py, scrape_nebius.py,
 feedparser              # RSS/Atom parsing: blog_rss_scrapers.py
 python-dateutil         # fuzzy date parsing: blog_rss_scrapers.py
 cloakbrowser            # stealth browser automation for JS-rendered blogs: browser_use.py
-opentelemetry-sdk                      # Grafana Cloud metrics: metrics.py
+opentelemetry-sdk                      # Grafana Cloud metrics/logs: metrics.py
 opentelemetry-exporter-otlp-proto-http # OTLP export transport: metrics.py
-openai                  # Nebius (OpenAI-compatible) client: llm_client.py
+opentelemetry-instrumentation-logging  # OTLP LoggingHandler: metrics.py
+groq                    # Groq API client: llm_client.py
 backoff                 # retry/backoff decorator: llm_client.py
 python-dotenv           # loads src/scraping/.env: llm_client.py, tg_pusher.py
 pandas>=2.0              # WikiArt dataset and tag tables

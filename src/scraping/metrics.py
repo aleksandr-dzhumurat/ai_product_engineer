@@ -16,14 +16,28 @@ import base64
 import logging
 import os
 import socket
+import time
+import traceback
 from pathlib import Path
 
 from dotenv import load_dotenv
-from opentelemetry import metrics
+from opentelemetry import _logs, metrics
+from opentelemetry._logs import LogRecord, SeverityNumber
+from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
+
+try:
+    from opentelemetry.instrumentation.logging.handler import LoggingHandler as _OtelLoggingHandler
+except ImportError:
+    try:
+        from opentelemetry.sdk._logs import LoggingHandler as _OtelLoggingHandler
+    except ImportError:
+        _OtelLoggingHandler = None
 
 log = logging.getLogger(__name__)
 
@@ -35,11 +49,61 @@ log = logging.getLogger(__name__)
 load_dotenv(Path(__file__).with_name(".env"))
 
 GRAFANA_CLOUD_TOKEN = os.environ.get("GRAFANA_CLOUD_TOKEN", "")
+GRAFANA_LOGS_TOKEN = os.environ.get("GRAFANA_LOGS_TOKEN", "")
 GRAFANA_OTLP_ENDPOINT = os.environ.get("GRAFANA_OTLP_ENDPOINT", "https://otlp-gateway-prod-eu-west-2.grafana.net/otlp")
 GRAFANA_OTLP_INSTANCE_ID = os.environ.get("GRAFANA_OTLP_INSTANCE_ID", "1813255")
 
 _meter = None
 _counters: dict[str, object] = {}
+_log_handler: logging.Handler | None = None
+
+
+def _otlp_resource() -> Resource:
+    # service.instance.id pinned to the hostname - otherwise the SDK
+    # auto-generates a random one per process, causing "instance
+    # sprawl" (a new series on every restart) in per-instance panels.
+    return Resource.create({"service.name": "blogfeed", "service.instance.id": socket.gethostname()})
+
+
+def _otlp_auth_headers(token: str) -> dict[str, str]:
+    auth = base64.b64encode(f"{GRAFANA_OTLP_INSTANCE_ID}:{token}".encode()).decode()
+    return {"Authorization": f"Basic {auth}"}
+
+
+def configure_otlp_logging(level: int = logging.INFO) -> logging.Handler | None:
+    """Attach an OpenTelemetry OTLP log handler to the root logger so all
+    Python logging goes to Grafana Cloud Loki alongside stdout/run.log.
+    No-op if GRAFANA_LOGS_TOKEN isn't configured; safe to call repeatedly."""
+    global _log_handler
+    if _log_handler is not None:
+        return _log_handler
+    if not GRAFANA_LOGS_TOKEN:
+        return None
+    if _OtelLoggingHandler is None:
+        log.warning("OTLP logging disabled: no LoggingHandler available "
+                    "(pip install opentelemetry-instrumentation-logging)")
+        return None
+
+    provider = LoggerProvider(resource=_otlp_resource())
+    provider.add_log_record_processor(
+        BatchLogRecordProcessor(
+            OTLPLogExporter(
+                endpoint=f"{GRAFANA_OTLP_ENDPOINT}/v1/logs",
+                headers=_otlp_auth_headers(GRAFANA_LOGS_TOKEN),
+            )
+        )
+    )
+    _logs.set_logger_provider(provider)
+    atexit.register(provider.shutdown)
+    handler = _OtelLoggingHandler(level=level, logger_provider=provider)
+    root = logging.getLogger()
+    # basicConfig() may be a no-op when a host process already has handlers.
+    # The root threshold must still allow INFO usage events to reach Loki.
+    if root.level > level:
+        root.setLevel(level)
+    root.addHandler(handler)
+    _log_handler = handler
+    return handler
 
 
 def _get_meter():
@@ -49,19 +113,15 @@ def _get_meter():
     if not GRAFANA_CLOUD_TOKEN:
         return None
 
-    auth = base64.b64encode(f"{GRAFANA_OTLP_INSTANCE_ID}:{GRAFANA_CLOUD_TOKEN}".encode()).decode()
     reader = PeriodicExportingMetricReader(
         OTLPMetricExporter(
             endpoint=f"{GRAFANA_OTLP_ENDPOINT}/v1/metrics",
-            headers={"Authorization": f"Basic {auth}"},
+            headers=_otlp_auth_headers(GRAFANA_CLOUD_TOKEN),
         ),
         export_interval_millis=60_000,
     )
     provider = MeterProvider(
-        # service.instance.id pinned to the hostname - otherwise the SDK
-        # auto-generates a random one per process, causing "instance
-        # sprawl" (a new series on every restart) in per-instance panels.
-        resource=Resource.create({"service.name": "blogfeed", "service.instance.id": socket.gethostname()}),
+        resource=_otlp_resource(),
         metric_readers=[reader],
     )
     metrics.set_meter_provider(provider)

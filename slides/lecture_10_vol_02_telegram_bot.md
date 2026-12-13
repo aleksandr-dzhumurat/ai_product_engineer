@@ -27,7 +27,7 @@ flowchart TB
     USER["Пользователь"] <-->|"Сообщения и результаты поиска"| TG["Telegram Bot API"]
 
     subgraph HOST["Компьютер разработчика"]
-        SOURCE["data/Health_and_Personal_Care.jsonl.gz"]
+        SOURCE["course_datasets/Health_and_Personal_Care.jsonl.gz"]
         CLI["src/utils.py bulk-search<br/>workers: 2 · batch-size: 500"]
         BROWSER["Браузер / curl<br/>localhost:8002"]
         CONFIG["configs/index_config.yml<br/>Имя индекса и mappings"]
@@ -189,7 +189,7 @@ sequenceDiagram
 
 **Если документы уже загружены и поиск работает, повторять этот этап не нужно.** Проверьте имя индекса и используйте его при запуске FastAPI.
 
-Для нового окружения скачайте [датасет отзывов](https://drive.google.com/file/d/12N52kB4D1iqgzSuoWEfNSY3KqVRp10wL/view?usp=drive_link) в `data/Health_and_Personal_Care.jsonl.gz`. Создайте индекс с нужными mappings, например ячейкой из [ноутбука про поиск](../jupyter_notebooks/vol_02_ml_products_01_search.ipynb). Она печатает уникальное имя: подставьте его вместо `index12` в командах ниже и в `SEARCH_INDEX`.
+Для нового окружения скачайте [датасет отзывов](https://drive.google.com/file/d/12N52kB4D1iqgzSuoWEfNSY3KqVRp10wL/view?usp=drive_link) в `course_datasets/Health_and_Personal_Care.jsonl.gz`. Создайте индекс с нужными mappings, например ячейкой из [ноутбука про поиск](../jupyter_notebooks/vol_02_ml_products_01_search.ipynb). Она печатает уникальное имя: подставьте его вместо `index12` в командах ниже и в `SEARCH_INDEX`.
 
 Загрузчик очищает отзывы, присваивает стабильные `_id` и отправляет пакеты через `POST /api/_bulkv2`. Два потока обрабатывают пакеты параллельно; очередь ограничена `2 × workers` пакетами. Прогресс-бар показывает обработанные записи и ошибки. При ошибках команда завершается с ненулевым кодом.
 
@@ -201,7 +201,7 @@ sequenceDiagram
 
 ```shell
 uv run python src/utils.py bulk-search \
-  --data-path data/Health_and_Personal_Care.jsonl.gz \
+  --data-path course_datasets/Health_and_Personal_Care.jsonl.gz \
   --env-file .env \
   --url http://localhost:4080 \
   --index index12 \

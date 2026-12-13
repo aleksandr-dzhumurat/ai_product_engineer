@@ -1,6 +1,7 @@
 """Small local checks; no real-data training or external MLflow services."""
 import gzip
 import json
+import os
 
 import mlflow
 import mlflow.catboost
@@ -118,7 +119,8 @@ class EcomPipelineTest(unittest.TestCase):
         from train import train_and_save_model
         with tempfile.TemporaryDirectory() as directory:
             root = make_dataset(Path(directory))
-            path = train_and_save_model(root, user_fraction=1.0, iterations=3)
+            with patch.dict(os.environ, {'DATA_DIR': str(root / 'artifacts')}):
+                path = train_and_save_model(root, user_fraction=1.0, iterations=3)
             model = CatBoostClassifier()
             model.load_model(str(path))
             assert model.tree_count_ == 3

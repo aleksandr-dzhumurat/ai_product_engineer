@@ -50,11 +50,12 @@ class AgentState:
 
 
 def llm() -> ChatOpenAI:
+    # No temperature: Google advises keeping the default (1.0) for Gemini 3,
+    # lower values may cause looping - https://ai.google.dev/gemini-api/docs/gemini-3
     return ChatOpenAI(
         model=LLM_MODEL,
         base_url=LLM_BASE_URL,
         api_key=LLM_API_KEY,
-        temperature=0.0,
     )
 
 

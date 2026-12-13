@@ -1,5 +1,11 @@
 # Multi-armed bandits
 
+## Ноутбуки и порядок практики
+
+| Шаг | Ноутбук | Что сделать |
+| --- | --- | --- |
+| 1 | [WikiArt: сбор данных и запуск ArtSwipe](../src/scraping/scraping_docs/wikiart.md) | Подготовьте данные WikiArt, запустите приложение командой `make artworks-ui` и проверьте, как лайки влияют на выбор следующих художников. Разберите исследование и использование предпочтений в `sample_content`. |
+
 [slides](https://docs.google.com/presentation/d/1GS2_QXwMtLdmgfZPF4rzYWYUjdEh_gRZK9hwyCMpHKg/edit?usp=sharing)
 
 [MVP](https://github.com/aleksandr-dzhumurat/multi_armed_bandit_service)

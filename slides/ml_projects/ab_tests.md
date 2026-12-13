@@ -340,7 +340,7 @@ $$
 
 ### Упрощённая формула
 
-При $\alpha = 5\%$, мощность $= 80\%$, одинаковая дисперсия:
+При $\alpha = 0.05$, мощность 0.8, одинаковая дисперсия:
 
 $$
 n = \frac{2 \cdot VAR_{hist} \cdot (-2.802)^2}{MDE^2}
@@ -593,7 +593,9 @@ In practice, $\delta$ is typically small, so $\delta_h \approx 0$.
 4. **Estimate components of $h$:**
    - $\hat{\mu}_S$ = average converted sessions per user
    - $\hat{\mu}_N$ = average sessions per user
-   - $\hat{\sigma}_S^2$, $\hat{\sigma}_N^2$, $\hat{\sigma}_{SN}$
+   - $\hat{\sigma}_S^2$ = variance of converted sessions per user
+   - $\hat{\sigma}_N^2$ = variance of sessions per user
+   - $\hat{\sigma}_{SN}$ = covariance between them
 5. **Calculate $k$** using the formula
 
 **Example calculation:**
@@ -691,8 +693,8 @@ $$
 
 - Control conversion: 10%
 - Treatment conversion: 12%
-- $\Delta_{ATE} = 2\%$
-- $\Delta_{MOD} \approx 0.7 \times 2\% = 1.4\%$
+- $\Delta_{ATE} = 0.02$ (2%)
+- $\Delta_{MOD} \approx 0.7 \times 0.02 = 0.014$ (1.4%)
 
 Any observed difference ≥ 1.4% would yield $p < 0.05$.
 

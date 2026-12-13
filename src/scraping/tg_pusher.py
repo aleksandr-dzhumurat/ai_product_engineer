@@ -3,6 +3,11 @@
 so a future feature can reply into that message's thread
 (reply_to_message_id=tg_message_id) without re-deriving the id some other way.
 
+The event also keeps the message's t.me link (tg_message_url). If
+DISCORD_WEBHOOK_URL is set, every sent message is mirrored to that Discord
+channel together with the link; a Discord failure is logged and never breaks
+the Telegram send.
+
 Reference: src/scraping/data/newsfeed/src/newsfeed/telegram/client.py and
 bot.py - this project only needs the send + 429-retry mechanics from there,
 not newsfeed's scraping/translation/comment-thread-polling machinery.
@@ -15,6 +20,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import html
 import logging
 import os
 import re
@@ -22,7 +28,7 @@ import time
 from pathlib import Path
 
 import requests
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 from utils import DEFAULT_EVENTS_LOG_PATH, configure_logging, push_event
 
@@ -34,6 +40,25 @@ load_dotenv(Path(__file__).with_name(".env"))
 
 TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "")
 CHANNEL_ID = os.environ.get("CHANNEL_ID", "")
+
+
+def _load_discord_webhook_url() -> str:
+    """DISCORD_WEBHOOK_URL from the environment / this directory's .env, else
+    from the repo root .env. Only this one key is read from the root file:
+    load_dotenv() on it would also pull in unrelated settings. The "/github"
+    suffix is dropped - it is only for GitHub's own payloads."""
+    url = os.environ.get("DISCORD_WEBHOOK_URL")
+    if not url:
+        repo_env = Path(__file__).resolve().parent.parent.parent / ".env"
+        url = dotenv_values(repo_env).get("DISCORD_WEBHOOK_URL")
+    return (url or "").strip().rstrip("/").removesuffix("/github")
+
+
+# The URL is a secret: anyone who has it can post to the channel. Never log it.
+DISCORD_WEBHOOK_URL = _load_discord_webhook_url()
+DISCORD_MAX_EMBED_LENGTH = 4096
+DISCORD_HTTP_TIMEOUT = 10
+DISCORD_MAX_RETRIES = 3
 
 API_URL = "https://api.telegram.org/bot{token}/{method}"
 MAX_RATE_LIMIT_RETRIES = 5
@@ -195,6 +220,67 @@ def markdown_to_telegram_html(markdown_text: str) -> str:
     return "\n".join(lines)
 
 
+_HTML_LINK_RE = re.compile(r'<a href="([^"]*)">(.*?)</a>', re.DOTALL)
+_HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
+_HTML_TO_DISCORD = {"b": "**", "strong": "**", "i": "*", "em": "*", "code": "`"}
+
+
+def telegram_html_to_discord(html_text: str) -> str:
+    """Telegram HTML -> Discord Markdown. Unescapes last, so a literal
+    "&lt;b&gt;" in the text isn't mistaken for a tag."""
+    text = _HTML_LINK_RE.sub(lambda m: f"[{m.group(2)}]({m.group(1).replace(')', '%29')})", html_text)
+    for tag, marker in _HTML_TO_DISCORD.items():
+        text = re.sub(rf"</?{tag}>", marker, text)
+    return html.unescape(_HTML_TAG_RE.sub("", text))
+
+
+def build_message_url(message: dict) -> str | None:
+    """t.me link to a sent message (the Message object sendMessage returns).
+    Public chats link by username; private channels/supergroups use
+    t.me/c/<id>, which only opens for their members. Private and basic group
+    chats have no message links - returns None."""
+    chat = message.get("chat", {})
+    if chat.get("username") and chat.get("type") != "private":
+        return f"https://t.me/{chat['username']}/{message['message_id']}"
+    chat_id = str(chat.get("id", ""))
+    if chat_id.startswith("-100"):
+        return f"https://t.me/c/{chat_id[4:]}/{message['message_id']}"
+    return None
+
+
+def send_to_discord(html_text: str, message_url: str) -> bool:
+    """Mirror one Telegram message to Discord as an embed whose title links
+    back to it (embeds hold 4096 characters, plain content only 2000).
+    Returns False instead of raising: Telegram already has the message, so a
+    Discord problem must not fail the digest. Exceptions are logged by type
+    only, because their text contains the secret webhook URL."""
+    payload = {
+        "embeds": [{
+            "title": "Открыть в Telegram",
+            "url": message_url,
+            "description": telegram_html_to_discord(html_text)[:DISCORD_MAX_EMBED_LENGTH],
+        }],
+        "allowed_mentions": {"parse": []},
+    }
+    for attempt in range(1, DISCORD_MAX_RETRIES + 1):
+        try:
+            resp = requests.post(DISCORD_WEBHOOK_URL, json=payload, timeout=DISCORD_HTTP_TIMEOUT)
+            if resp.status_code == 429 and attempt < DISCORD_MAX_RETRIES:
+                wait = float(resp.json().get("retry_after", 1)) + 0.5
+                logger.warning(f"Discord rate limit, retrying in {wait:.1f}s (attempt {attempt}/{DISCORD_MAX_RETRIES})")
+                time.sleep(wait)
+                continue
+        except (requests.RequestException, ValueError) as error:
+            logger.error(f"Discord send failed: {type(error).__name__}")
+            return False
+        if resp.ok:
+            logger.info(f"mirrored {message_url} to Discord")
+            return True
+        logger.error(f"Discord send failed: status={resp.status_code} body={resp.text[:200]!r}")
+        return False
+    return False
+
+
 _SECTION_SPLIT_RE = re.compile(r"\n(?=## )")
 
 
@@ -260,7 +346,7 @@ def send_digest(
         return []
 
     root_html = _trim_to_fit(markdown_to_telegram_html(sections[0]))
-    root_id = push_message(root_html, chat_id=chat_id, events_path=events_path)
+    root_id, root_url = _push(root_html, chat_id, events_path)
     message_ids = [root_id]
     logger.info(f"sent section 1/{len(sections)}, tg_message_id={root_id} (channel post)")
 
@@ -282,11 +368,47 @@ def send_digest(
 
     for i, section in enumerate(remaining, 2):
         time.sleep(delay_seconds)
-        html = _trim_to_fit(markdown_to_telegram_html(section))
-        msg_id = push_message(html, chat_id=comment_chat_id, events_path=events_path, reply_to_message_id=comment_reply_id)
+        section_html = _trim_to_fit(markdown_to_telegram_html(section))
+        msg_id, _ = _push(
+            section_html, comment_chat_id, events_path,
+            reply_to_message_id=comment_reply_id,
+            root_url=root_url if comment_reply_id else None,
+        )
         message_ids.append(msg_id)
         logger.info(f"sent section {i}/{len(sections)}, tg_message_id={msg_id}" + (f" (comment on {root_id})" if comment_reply_id else " (independent, no comment thread)"))
     return message_ids
+
+
+def _push(
+    text: str,
+    chat_id,
+    events_path,
+    reply_to_message_id: int | None = None,
+    root_url: str | None = None,
+) -> tuple[int, str | None]:
+    """Send to Telegram, log the event, mirror to Discord. Returns
+    (tg_message_id, tg_message_url). root_url is the channel post a comment
+    belongs to: "<post>?comment=<id>" opens the comment from the channel, even
+    for readers who aren't members of the discussion group."""
+    result = send_message(TG_BOT_TOKEN, chat_id, text, reply_to_message_id=reply_to_message_id)
+    tg_message_id = result["message_id"]
+    tg_message_url = f"{root_url}?comment={tg_message_id}" if root_url else build_message_url(result)
+    event_fields = {
+        "worker_name": "tg_pusher",
+        "tg_message_id": tg_message_id,
+        "tg_message_url": tg_message_url,
+        "chat_id": chat_id,
+        "text": text,
+    }
+    if reply_to_message_id is not None:
+        event_fields["reply_to_message_id"] = reply_to_message_id
+    push_event(events_path, "tg_message_sent", **event_fields)
+    logger.info(f"sent message to {chat_id}, tg_message_id={tg_message_id}, url={tg_message_url}")
+
+    # No link means a private or basic group chat - don't leak it to Discord.
+    if DISCORD_WEBHOOK_URL and tg_message_url:
+        send_to_discord(text, tg_message_url)
+    return tg_message_id, tg_message_url
 
 
 def push_message(
@@ -296,22 +418,10 @@ def push_message(
     reply_to_message_id: int | None = None,
 ) -> int:
     """Send one message and log a 'tg_message_sent' event carrying the
-    returned tg_message_id - the natural, already-unique id Telegram gives
-    the message, saved now so a future feature can build a comment thread
-    under it later without re-deriving the id."""
-    result = send_message(TG_BOT_TOKEN, chat_id, text, reply_to_message_id=reply_to_message_id)
-    tg_message_id = result["message_id"]
-    event_fields = {
-        "worker_name": "tg_pusher",
-        "tg_message_id": tg_message_id,
-        "chat_id": chat_id,
-        "text": text,
-    }
-    if reply_to_message_id is not None:
-        event_fields["reply_to_message_id"] = reply_to_message_id
-    push_event(events_path, "tg_message_sent", **event_fields)
-    logger.info(f"sent message to {chat_id}, tg_message_id={tg_message_id}")
-    return tg_message_id
+    returned tg_message_id and its t.me link, then mirror it to Discord (see
+    _push). The id is saved so a future feature can build a comment thread
+    under the message later without re-deriving it."""
+    return _push(text, chat_id, events_path, reply_to_message_id=reply_to_message_id)[0]
 
 
 def main() -> None:

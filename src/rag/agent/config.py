@@ -5,13 +5,18 @@ import os
 
 from dotenv import load_dotenv
 
-DOTENV_FILE = os.environ.get("DOTENV_FILE", ".env")
+# `make run-jupyter` passes ENV_PATH: notebooks run from jupyter_notebooks/, where
+# the relative ".env" does not exist and settings would silently fall back to defaults.
+DOTENV_FILE = os.environ.get("DOTENV_FILE") or os.environ.get("ENV_PATH") or ".env"
 load_dotenv(DOTENV_FILE)
 
-# LLM
-LLM_BASE_URL = os.environ.get("LLM_BASE_URL") or os.environ.get("NEBIUS_BASE_URL", "https://api.tokenfactory.nebius.com/v1/")
-LLM_MODEL = os.environ.get("LLM_MODEL") or os.environ.get("NEBIUS_MODEL", "google/gemma-3-27b-it")
-LLM_API_KEY = os.environ.get("NEBIUS_API_KEY")
+# LLM: Gemini through its OpenAI-compatible API
+# https://ai.google.dev/gemini-api/docs/openai
+LLM_BASE_URL = os.environ.get("GEMINI_BASE_URL") or "https://generativelanguage.googleapis.com/v1beta/openai/"
+LLM_MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.8-flash"
+# "" and not None: with None the OpenAI clients fall back to OPENAI_API_KEY and
+# would send that key to Google.
+LLM_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
 # Embeddings
 # Previous model (English-centric): nomic-embed-text, 768 dims
@@ -39,7 +44,7 @@ MAX_ITERATIONS = 3
 # Telegram bot
 TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN")
 TG_BOT_DATA = os.environ.get("TG_BOT_DATA", "data/tg_bot")
-VISION_MODEL = "moonshotai/Kimi-K2.6"
+VISION_MODEL = os.environ.get("GEMINI_VISION_MODEL") or LLM_MODEL  # Gemini Flash reads images too
 
 # Langfuse
 LANGFUSE_PUBLIC_KEY = os.environ.get("LANGFUSE_PUBLIC_KEY")

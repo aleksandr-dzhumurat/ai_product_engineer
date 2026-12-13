@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 
+from project_paths import course_datasets_dir, artifacts_dir
+
 from catboost import CatBoostClassifier
 from sklearn.metrics import roc_auc_score
 
@@ -24,7 +26,7 @@ def train_and_save_model(data_dir, model_path=None, seed=42, user_fraction=0.5,
     auc = float(roc_auc_score(
         dataset.validation_target, model.predict_proba(dataset.validation_pool)[:, 1],
     ))
-    model_path = Path(model_path) if model_path else Path(data_dir) / 'models' / 'ecom_classifier.cb'
+    model_path = Path(model_path) if model_path else artifacts_dir() / 'models' / 'ecom_classifier.cb'
     model_path.parent.mkdir(parents=True, exist_ok=True)
     model.save_model(str(model_path))
     schema_path = model_path.with_suffix('.schema.json')
@@ -41,7 +43,7 @@ def train_and_save_model(data_dir, model_path=None, seed=42, user_fraction=0.5,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--data-dir', type=Path, default=Path(os.getenv('DATA_DIR', '/opt/ml/data')))
+    parser.add_argument('--data-dir', type=Path, default=course_datasets_dir())
     parser.add_argument('--model-path', type=Path)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--user-fraction', type=float, default=0.5)

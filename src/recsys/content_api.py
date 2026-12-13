@@ -127,7 +127,10 @@ class ArtistsDB:
 
 def prepare_service_data(data_dir: str | Path | None = None) -> ArtistsDB:
     """Load WikiArt's stage 2/4 artifacts without copying or rewriting them."""
-    root = Path(data_dir if data_dir is not None else os.getenv('WIKIART_DATA_DIR', 'data/artworks'))
+    datasets_root = Path(os.getenv(
+        'COURSE_DATASETS_DIR', Path(__file__).resolve().parents[2] / 'course_datasets',
+    ))
+    root = Path(data_dir if data_dir is not None else os.getenv('WIKIART_DATA_DIR', datasets_root / 'artworks'))
     artists, content, tags = (root / name for name in (
         '06_artists_info.csv', '06_content_db.csv.gz', '06_tags_db.csv.gz',
     ))

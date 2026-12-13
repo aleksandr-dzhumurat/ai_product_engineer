@@ -1,14 +1,19 @@
 import logging
+import json
 import os
+import re
+import time
+from collections import deque
+from uuid import uuid4
 from dataclasses import dataclass
 from pathlib import Path
 
 import backoff
-import openai
+import groq
 from dotenv import load_dotenv
-from openai import OpenAI
+from groq import Groq
 
-from metrics import record_llm_request, record_llm_tokens
+from metrics import configure_otlp_logging, record_llm_request, record_llm_tokens
 
 log = logging.getLogger(__name__)
 
@@ -19,25 +24,30 @@ log = logging.getLogger(__name__)
 # a var already exported in the shell.
 load_dotenv(Path(__file__).with_name(".env"))
 
-g_client = None
+g_client: Groq | None = None
 
 
 class Config:
-    NEBIUS_API_KEY: str = os.environ.get("NEBIUS_API_KEY", "")
-    # google/gemma-3-27b-it is newsfeed's known-working default; the digest
-    # task here (topic-classifying 100+ articles against an 11-way rubric)
-    # is a heavier reasoning task than newsfeed's line-by-line translation,
-    # so a stronger NEBIUS_MODEL override may be worth setting in .env.
-    NEBIUS_MODEL: str = os.environ.get("NEBIUS_MODEL", "google/gemma-3-27b-it")
-    NEBIUS_FALLBACK_MODEL: str | None = os.environ.get("NEBIUS_FALLBACK_MODEL") or None
+    GROQ_API_KEY: str = os.environ.get("GROQ_API_KEY", "")
+    GROQ_MODEL: str = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
+    GROQ_FALLBACK_MODEL: str | None = os.environ.get("GROQ_FALLBACK_MODEL") or None
+    GROQ_MAX_COMPLETION_TOKENS: int = int(os.environ.get("GROQ_MAX_COMPLETION_TOKENS", "8192"))
+    GROQ_TPM_LIMIT: int = int(os.environ.get("GROQ_TPM_LIMIT", "8000"))
+    GROQ_BATCH_MAX_COMPLETION_TOKENS: int = int(
+        os.environ.get("GROQ_BATCH_MAX_COMPLETION_TOKENS", "3500")
+    )
+    GROQ_REASONING_EFFORT: str | None = os.environ.get("GROQ_REASONING_EFFORT", "medium") or None
+
 
 config = Config()
-if not config.NEBIUS_API_KEY:
-    log.warning("NEBIUS_API_KEY is not set - digest generation will fail")
+if not config.GROQ_API_KEY:
+    log.warning("GROQ_API_KEY is not set - digest generation will fail")
+
 
 # Custom exceptions for better error handling
 class RetryableAPIError(Exception):
     """Raised for transient API errors that can be retried (timeout, rate limit, etc)"""
+
 
 class BlockedContentError(Exception):
     """Raised when content is blocked - should NOT be retried"""
@@ -47,97 +57,409 @@ class BlockedContentError(Exception):
 class GenAIResponse:
     text: str
     model: str
+    finish_reason: str | None = None
 
-def get_client() -> OpenAI:
+
+_TOKEN_WINDOW_SECONDS = 60.0
+_TOKEN_BUDGET_UTILIZATION = 0.9
+_MAX_ARTICLES_PER_BATCH = 20
+
+
+class _TokenBudget:
+    def __init__(self, tokens_per_minute: int):
+        if tokens_per_minute <= 0:
+            raise ValueError("GROQ_TPM_LIMIT must be a positive integer")
+        self.limit = int(tokens_per_minute * _TOKEN_BUDGET_UTILIZATION)
+        self._reservations: deque[tuple[float, int]] = deque()
+
+    def wait_for_tokens(self, token_count: int) -> None:
+        if token_count > self.limit:
+            raise ValueError(
+                f"Estimated request size ({token_count} tokens) exceeds the "
+                f"safe Groq TPM budget ({self.limit}); reduce batch size or "
+                "raise GROQ_TPM_LIMIT for a model/account with a higher limit"
+            )
+
+        while True:
+            now = time.monotonic()
+            while self._reservations and now - self._reservations[0][0] >= _TOKEN_WINDOW_SECONDS:
+                self._reservations.popleft()
+
+            used_tokens = sum(tokens for _, tokens in self._reservations)
+            if used_tokens + token_count <= self.limit:
+                self._reservations.append((now, token_count))
+                return
+
+            wait_seconds = _TOKEN_WINDOW_SECONDS - (now - self._reservations[0][0])
+            log.info(
+                "Groq TPM budget reached (%d/%d estimated tokens); waiting %.1fs",
+                used_tokens,
+                self.limit,
+                wait_seconds,
+            )
+            time.sleep(max(wait_seconds, 0.1))
+
+
+def _estimate_tokens(text: str) -> int:
+    """Conservative rough estimate without adding a model-specific tokenizer dependency."""
+    ascii_characters = sum(character.isascii() for character in text)
+    non_ascii_characters = len(text) - ascii_characters
+    rough_tokens = (ascii_characters + 3) // 4 + non_ascii_characters
+    return (rough_tokens * 115 + 99) // 100
+
+
+def _estimate_request_tokens(
+    user_prompt: str, system_prompt: str, max_completion_tokens: int,
+) -> int:
+    return (
+        _estimate_tokens(system_prompt)
+        + _estimate_tokens(user_prompt)
+        + max_completion_tokens
+    )
+
+
+def _split_jsonl_into_batches(
+    jsonl_text: str,
+    max_completion_tokens: int,
+    tokens_per_minute: int,
+) -> list[list[str]]:
+    lines = [line for line in jsonl_text.splitlines() if line.strip()]
+    if not lines:
+        raise ValueError("Cannot generate a digest without article records")
+    for line in lines:
+        try:
+            article = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError("Digest input contains an invalid JSONL article") from exc
+        if not isinstance(article, dict) or not isinstance(article.get("link"), str):
+            raise ValueError("Every digest article must contain a string link")
+
+    budget = int(tokens_per_minute * _TOKEN_BUDGET_UTILIZATION)
+    system_tokens = _estimate_tokens(DIGEST_SYSTEM_PROMPT)
+    fixed_tokens = system_tokens + max_completion_tokens
+    if fixed_tokens >= budget:
+        raise ValueError(
+            "The digest instructions and completion limit exceed the safe "
+            "Groq TPM budget; lower GROQ_BATCH_MAX_COMPLETION_TOKENS or raise "
+            "GROQ_TPM_LIMIT"
+        )
+
+    batches: list[list[str]] = []
+    current: list[str] = []
+    for line in lines:
+        candidate = current + [line]
+        candidate_prompt = "\n".join(candidate)
+        candidate_tokens = fixed_tokens + _estimate_tokens(candidate_prompt)
+        if current and (
+            len(candidate) > _MAX_ARTICLES_PER_BATCH or candidate_tokens > budget
+        ):
+            batches.append(current)
+            current = [line]
+            candidate_tokens = fixed_tokens + _estimate_tokens(line)
+        else:
+            current = candidate
+
+        if candidate_tokens > budget:
+            raise ValueError(
+                "A single article exceeds the safe Groq TPM budget; "
+                "shorten that record or raise GROQ_TPM_LIMIT"
+            )
+
+    if current:
+        batches.append(current)
+    return batches
+
+
+def _is_tpm_limit_error(exc: Exception) -> bool:
+    if not isinstance(exc, groq.APIStatusError) or exc.status_code != 413:
+        return False
+    body = exc.body
+    if not isinstance(body, dict):
+        return False
+    error = body.get("error")
+    return isinstance(error, dict) and error.get("code") == "rate_limit_exceeded"
+
+
+def _topic_headings() -> dict[int, str]:
+    headings: dict[int, str] = {}
+    for line in DIGEST_SYSTEM_PROMPT.splitlines():
+        match = re.match(r"^(\d+)\.\s+\*\*(.+?)\*\*", line)
+        if match:
+            number = int(match.group(1))
+            headings[number] = f"{number}. {match.group(2)}"
+    return headings
+
+
+def _parse_digest_sections(markdown_text: str) -> list[tuple[str, list[str]]]:
+    sections: list[tuple[str, list[str]]] = []
+    heading: str | None = None
+    body: list[str] = []
+    for line in _strip_code_fence(markdown_text).splitlines():
+        if line.startswith("## "):
+            if heading is not None:
+                sections.append((heading, body))
+            heading = line[3:].strip()
+            body = []
+        elif heading is not None:
+            body.append(line)
+    if heading is not None:
+        sections.append((heading, body))
+    return sections
+
+
+def _batch_has_complete_article_coverage(lines: list[str], digest: str) -> bool:
+    topic_content = "\n".join(
+        "\n".join(body)
+        for heading, body in _parse_digest_sections(digest)
+        if re.match(r"^\d+\.", heading)
+    )
+    for line in lines:
+        try:
+            article = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError("Digest input contains an invalid JSONL article") from exc
+        if not isinstance(article, dict) or not isinstance(article.get("link"), str):
+            raise ValueError("Every digest article must contain a string link")
+        if topic_content.count(f"]({article['link']})") != 1:
+            return False
+    return True
+
+
+def _select_featured_entries(candidates: list[str]) -> list[str]:
+    by_topic: dict[str, list[str]] = {}
+    seen: set[str] = set()
+    for entry in candidates:
+        match = re.match(r"^- \*\*\[([^\]]+)\]\*\*", entry)
+        if not match or entry in seen:
+            continue
+        seen.add(entry)
+        by_topic.setdefault(match.group(1), []).append(entry)
+
+    selected: list[str] = []
+    for rank in range(2):
+        for entries in by_topic.values():
+            if rank < len(entries):
+                selected.append(entries[rank])
+                if len(selected) == 10:
+                    return selected
+    return selected
+
+
+def _merge_digest_batches(partial_digests: list[str], article_count: int) -> str:
+    topic_headings = _topic_headings()
+    topic_bodies: dict[int, list[str]] = {}
+    featured_candidates: list[str] = []
+
+    for digest in partial_digests:
+        found_topic = False
+        for heading, body in _parse_digest_sections(digest):
+            if heading.lower().startswith("featured"):
+                featured_candidates.extend(
+                    line.strip() for line in body if line.strip().startswith("- **[")
+                )
+                continue
+            match = re.match(r"^(\d+)\.", heading)
+            if match and int(match.group(1)) in topic_headings:
+                topic_bodies.setdefault(int(match.group(1)), []).extend(body)
+                found_topic = True
+        if not found_topic:
+            raise ValueError("Groq returned a digest batch with no numbered topic sections")
+
+    lines = [
+        f"# Reading digest by topic — {article_count} articles",
+        "",
+        "## Featured — Editor's Choice",
+        "",
+        f"*{article_count} articles total — full topic breakdown in the comments below.*",
+    ]
+    lines.extend(_select_featured_entries(featured_candidates))
+
+    for number, heading in topic_headings.items():
+        body = topic_bodies.get(number, [])
+        content: list[str] = []
+        seen_subheadings: set[str] = set()
+        for line in body:
+            stripped = line.strip()
+            if stripped.startswith("**") and not stripped.startswith("- **"):
+                if stripped in seen_subheadings:
+                    continue
+                seen_subheadings.add(stripped)
+            content.append(line)
+        while content and not content[0].strip():
+            content.pop(0)
+        while content and not content[-1].strip():
+            content.pop()
+        if content:
+            lines.extend(["", f"## {heading}", "", *content])
+
+    return "\n".join(lines)
+
+
+def get_client() -> Groq:
     global g_client
     if g_client is None:
-        g_client = OpenAI(
-            base_url="https://api.tokenfactory.nebius.com/v1/",
-            api_key=config.NEBIUS_API_KEY,
-        )
+        g_client = Groq(api_key=config.GROQ_API_KEY)
     return g_client
 
+
 def validate_credentials() -> None:
-    """Make one minimal Nebius call at startup so a bad/expired
-    NEBIUS_API_KEY aborts immediately with a clear error, instead of only
+    """Make one minimal Groq call at startup so a bad/expired
+    GROQ_API_KEY aborts immediately with a clear error, instead of only
     surfacing later inside a generate_digest() call."""
     try:
-        generate(get_client(), "ping", system_prompt="Reply with just: pong")
+        generate(
+            get_client(),
+            "ping",
+            system_prompt="Reply with just: pong",
+            max_completion_tokens=16,
+            reasoning_effort="low",
+        )
     except Exception as e:
         if _is_invalid_key_error(e):
-            raise RuntimeError(f"NEBIUS_API_KEY rejected by Nebius ({config.NEBIUS_MODEL}): {e}") from e
+            raise RuntimeError(f"GROQ_API_KEY rejected by Groq ({config.GROQ_MODEL}): {e}") from e
         log.warning(
-            "⚠️  Nebius credential check failed with a non-auth error (%s: %s) - continuing, this may be transient",
+            "⚠️  Groq credential check failed with a non-auth error (%s: %s) - continuing, this may be transient",
             type(e).__name__, e,
         )
 
 
-def _is_invalid_key_error(exc) -> bool:
-    return isinstance(exc, openai.AuthenticationError)
+def _is_invalid_key_error(exc: Exception) -> bool:
+    return isinstance(exc, groq.AuthenticationError)
 
 
-def _is_quota_exhausted_error(exc) -> bool:
-    return isinstance(exc, openai.RateLimitError)
+def _is_quota_exhausted_error(exc: Exception) -> bool:
+    return isinstance(exc, groq.RateLimitError) or (
+        isinstance(exc, groq.APIStatusError) and getattr(exc, "status_code", None) == 402
+    ) or _is_tpm_limit_error(exc)
 
 
-def _log_giveup(details):
+def _supports_reasoning_effort(model: str) -> bool:
+    return model.startswith(("openai/gpt-oss", "qwen/qwen3"))
+
+
+def _log_giveup(details) -> None:
     exc = details["exception"]
     if _is_invalid_key_error(exc):
-        log.error("🔑 NEBIUS_API_KEY is invalid or rejected by Nebius — check the key in .env. Details: %s", exc)
+        log.error("🔑 GROQ_API_KEY is invalid or rejected by Groq — check the key in .env. Details: %s", exc)
     else:
-        log.error("❌ All %d Nebius attempts failed: %s", details["tries"], exc)
+        log.error("❌ All %d Groq attempts failed: %s", details["tries"], exc)
 
 
 @backoff.on_exception(
     backoff.expo,
-    (RetryableAPIError, openai.APIError),
+    (RetryableAPIError, groq.APIError),
     max_tries=5,
     max_time=60,
-    giveup=lambda e: isinstance(e, openai.APIError) and not isinstance(e, (openai.RateLimitError, openai.APIConnectionError, openai.InternalServerError)),
+    giveup=lambda e: isinstance(e, groq.APIError)
+    and not isinstance(e, (groq.RateLimitError, groq.APIConnectionError, groq.InternalServerError)),
     on_giveup=_log_giveup,
 )
-def generate(api_client, user_prompt, system_prompt, model=None):
+def generate(
+    api_client: Groq,
+    user_prompt: str,
+    system_prompt: str,
+    model: str | None = None,
+    max_completion_tokens: int | None = None,
+    reasoning_effort: str | None = None,
+) -> GenAIResponse:
+    # Also support direct CLI/library calls that do not enter through feed.py.
+    configure_otlp_logging()
+    started = time.perf_counter()
+    request_id = uuid4().hex  # one ID per API attempt, including backoff retries
     record_llm_request()  # dead-man's-switch heartbeat - see metrics.py
-    model = model or config.NEBIUS_MODEL
-    response = api_client.chat.completions.create(
-        model=model,
-        temperature=0.3,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": [{"type": "text", "text": user_prompt}]},
-        ],
-    )
+    model = model or config.GROQ_MODEL
 
-    if response is None:
+    request_kwargs: dict = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 1,
+        "max_completion_tokens": (
+            max_completion_tokens
+            if max_completion_tokens is not None
+            else config.GROQ_MAX_COMPLETION_TOKENS
+        ),
+        "top_p": 1,
+        "stream": True,
+        "stop": None,
+    }
+    effective_reasoning_effort = reasoning_effort or config.GROQ_REASONING_EFFORT
+    if effective_reasoning_effort and _supports_reasoning_effort(model):
+        request_kwargs["reasoning_effort"] = effective_reasoning_effort
+
+    completion = api_client.chat.completions.create(**request_kwargs)
+    if completion is None:
         log.error("❌ API returned None response. Input text (first 300 chars): %s", user_prompt[:300])
         raise RetryableAPIError("API returned None response")
 
-    choice = response.choices[0] if response.choices else None
-    response_text = choice.message.content if choice is not None else None
-    if response_text is None:
-        finish_reason = getattr(choice, "finish_reason", "unknown") if choice is not None else "unknown"
-        if finish_reason == "content_filter":
+    parts: list[str] = []
+    finish_reason: str | None = None
+    usage = None
+    provider_request_id = None
+
+    for chunk in completion:
+        provider_request_id = getattr(chunk, "id", None) or provider_request_id
+        choice = chunk.choices[0] if chunk.choices else None
+        if choice is not None:
+            if choice.delta and choice.delta.content:
+                parts.append(choice.delta.content)
+            if choice.finish_reason:
+                finish_reason = choice.finish_reason
+        x_groq = getattr(chunk, "x_groq", None)
+        if x_groq is not None and getattr(x_groq, "usage", None) is not None:
+            usage = x_groq.usage
+        elif getattr(chunk, "usage", None) is not None:
+            usage = chunk.usage
+
+    # Account for provider-reported usage even if the response is empty/blocked.
+    # Do not include prompts, generated content or credentials in this event.
+    event = {
+        "event": "llm_usage" if usage is not None else "llm_usage_missing",
+        "provider": "groq",
+        "request_id": request_id,
+        "provider_request_id": provider_request_id,
+        "model": model,
+        "finish_reason": finish_reason,
+        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+        "usage_available": usage is not None,
+    }
+    if usage is not None:
+        event.update(prompt_tokens=usage.prompt_tokens,
+                     completion_tokens=usage.completion_tokens,
+                     total_tokens=usage.total_tokens)
+        log.info(json.dumps(event, ensure_ascii=False))
+        record_llm_tokens(usage.prompt_tokens, usage.completion_tokens, model=model)
+    else:
+        # Unknown usage is not zero consumption; do not invent token counts.
+        log.warning(json.dumps(event, ensure_ascii=False))
+
+    response_text = "".join(parts)
+    if not response_text:
+        reason = finish_reason or "unknown"
+        if reason == "content_filter":
             log.warning(
-                "⚠️  CONTENT BLOCKED by Nebius API. Input text (first 300 chars): %s",
+                "⚠️  CONTENT BLOCKED by Groq API. Input text (first 300 chars): %s",
                 user_prompt[:300],
             )
             # Don't retry blocked content - it's permanent
-            raise BlockedContentError(f"Content blocked: {finish_reason}")
-        else:
-            log.error("❌ No text in response, finish_reason=%s. Input text (first 300 chars): %s", finish_reason, user_prompt[:300])
-            raise RetryableAPIError("API returned response without text")
-
-    if response.usage:
-        log.info(
-            "🔢 tokens (model=%s): prompt=%d completion=%d total=%d",
-            model, response.usage.prompt_tokens, response.usage.completion_tokens, response.usage.total_tokens,
-        )
-        record_llm_tokens(response.usage.prompt_tokens, response.usage.completion_tokens, model=model)
+            raise BlockedContentError(f"Content blocked: {reason}")
+        if reason == "length":
+            log.warning(
+                "Groq exhausted the completion token limit before returning text; "
+                "the caller can split the request and retry"
+            )
+            return GenAIResponse(text="", model=model, finish_reason=finish_reason)
+        log.error("❌ No text in response, finish_reason=%s. Input text (first 300 chars): %s", reason, user_prompt[:300])
+        raise RetryableAPIError("API returned response without text")
 
     return GenAIResponse(
         text=response_text,
         model=model,
+        finish_reason=finish_reason,
     )
+
 
 DIGEST_SYSTEM_PROMPT = """
 
@@ -244,7 +566,7 @@ Use this to keep signal-heavy entries visible. Never collapse an article that ca
 - recommendations about the crawler or pipeline
 - a preamble explaining what you did, or a closing summary
 
-If a record looks like a navigation page, a duplicate or otherwise unusable, place it in its best-fitting topic without comment, or leave it out silently. Do not explain the choice.
+If a record looks like a navigation page, duplicate or otherwise unusable, include it in its best-fitting topic without comment. Never omit an input record.
 
 **Length.** No cap. Include every article.
 """
@@ -265,35 +587,161 @@ def _strip_code_fence(text: str) -> str:
     return text
 
 
-def generate_digest(jsonl_text: str) -> str:
-    """Turn a JSONL blob of {link, title, publish_date} records into a
-    Markdown reading digest organized by topic (DIGEST_SYSTEM_PROMPT).
+def _generate_digest_batch(
+    client: Groq,
+    lines: list[str],
+    models_to_try: list[str],
+    max_completion_tokens: int,
+    token_budget: _TokenBudget,
+) -> list[str]:
+    user_prompt = "\n".join(lines)
+    estimated_tokens = _estimate_request_tokens(
+        user_prompt,
+        DIGEST_SYSTEM_PROMPT,
+        max_completion_tokens,
+    )
 
-    Raises on failure rather than returning the input unchanged. newsfeed's
-    translate_message (this function's ancestor) safely degrades by
-    returning the original text when translation fails - untranslated is
-    still readable. Here that same pattern would return raw JSONL in place
-    of a digest: a broken, misleading document rather than an obvious
-    failure. The caller (feed.py --generate) is expected to let this
-    propagate."""
-    g_client = get_client()
-
-    models_to_try = [config.NEBIUS_MODEL]
-    if config.NEBIUS_FALLBACK_MODEL and config.NEBIUS_FALLBACK_MODEL != config.NEBIUS_MODEL:
-        models_to_try.append(config.NEBIUS_FALLBACK_MODEL)
-
-    for model in models_to_try:
-        is_last_model = model == models_to_try[-1]
+    response: GenAIResponse | None = None
+    for index, model in enumerate(models_to_try):
+        token_budget.wait_for_tokens(estimated_tokens)
         try:
-            response = generate(g_client, jsonl_text, system_prompt=DIGEST_SYSTEM_PROMPT, model=model)
-            if response is None or response.text is None:
+            response = generate(
+                client,
+                user_prompt,
+                system_prompt=DIGEST_SYSTEM_PROMPT,
+                model=model,
+                max_completion_tokens=max_completion_tokens,
+                reasoning_effort="low",
+            )
+            if response is None:
                 raise RetryableAPIError(f"LLM returned no text (model={model})")
-            return _strip_code_fence(response.text)
+            break
         except BlockedContentError:
             raise
-        except Exception as e:
-            if _is_quota_exhausted_error(e) and not is_last_model:
-                log.warning("📊 Quota exhausted for model=%s, falling back to %s", model, models_to_try[models_to_try.index(model) + 1])
+        except Exception as exc:
+            if _is_quota_exhausted_error(exc) and index < len(models_to_try) - 1:
+                log.warning(
+                    "Groq token/rate limit reached for model=%s; trying fallback model=%s",
+                    model,
+                    models_to_try[index + 1],
+                )
                 continue
-            log.error("❌ Error in generate_digest (model=%s): %s: %s", model, type(e).__name__, e)
+            log.error(
+                "Error in generate_digest batch (model=%s): %s: %s",
+                model,
+                type(exc).__name__,
+                exc,
+            )
+            if _is_tpm_limit_error(exc) and len(lines) > 1:
+                log.warning(
+                    "Groq rejected a digest batch of %d articles for TPM; splitting it",
+                    len(lines),
+                )
+                midpoint = len(lines) // 2
+                return _generate_digest_batch(
+                    client,
+                    lines[:midpoint],
+                    models_to_try,
+                    max_completion_tokens,
+                    token_budget,
+                ) + _generate_digest_batch(
+                    client,
+                    lines[midpoint:],
+                    models_to_try,
+                    max_completion_tokens,
+                    token_budget,
+                )
             raise
+
+    if response is None:
+        raise RuntimeError("Digest generation completed without a model response")
+    if response.finish_reason == "length" or not response.text:
+        if len(lines) <= 1:
+            raise RuntimeError(
+                "Groq truncated the digest for a single article; increase "
+                "GROQ_BATCH_MAX_COMPLETION_TOKENS"
+            )
+        log.warning(
+            "Groq truncated a digest batch of %d articles; splitting it",
+            len(lines),
+        )
+        midpoint = len(lines) // 2
+        return _generate_digest_batch(
+            client,
+            lines[:midpoint],
+            models_to_try,
+            max_completion_tokens,
+            token_budget,
+        ) + _generate_digest_batch(
+            client,
+            lines[midpoint:],
+            models_to_try,
+            max_completion_tokens,
+            token_budget,
+        )
+    if not _batch_has_complete_article_coverage(lines, response.text):
+        if len(lines) <= 1:
+            raise ValueError(
+                "Groq's topic sections did not include exactly one copy of the input article"
+            )
+        log.warning(
+            "Groq digest batch of %d articles omitted or duplicated topic entries; splitting it",
+            len(lines),
+        )
+        midpoint = len(lines) // 2
+        return _generate_digest_batch(
+            client,
+            lines[:midpoint],
+            models_to_try,
+            max_completion_tokens,
+            token_budget,
+        ) + _generate_digest_batch(
+            client,
+            lines[midpoint:],
+            models_to_try,
+            max_completion_tokens,
+            token_budget,
+        )
+    return [_strip_code_fence(response.text)]
+
+
+def generate_digest(jsonl_text: str) -> str:
+    """Generate a full digest in bounded batches that respect Groq's TPM limit.
+
+    Each request receives a disjoint set of articles. The partial topic sections
+    are combined locally, so the complete article list is never sent back to
+    Groq for a second synthesis pass.
+    """
+    client = get_client()
+    models_to_try = [config.GROQ_MODEL]
+    if config.GROQ_FALLBACK_MODEL and config.GROQ_FALLBACK_MODEL != config.GROQ_MODEL:
+        models_to_try.append(config.GROQ_FALLBACK_MODEL)
+
+    lines = [line for line in jsonl_text.splitlines() if line.strip()]
+    max_completion_tokens = config.GROQ_BATCH_MAX_COMPLETION_TOKENS
+    batches = _split_jsonl_into_batches(
+        jsonl_text,
+        max_completion_tokens,
+        config.GROQ_TPM_LIMIT,
+    )
+    token_budget = _TokenBudget(config.GROQ_TPM_LIMIT)
+
+    partial_digests: list[str] = []
+    for batch_number, batch in enumerate(batches, start=1):
+        log.info(
+            "Generating digest batch %d/%d (%d articles)",
+            batch_number,
+            len(batches),
+            len(batch),
+        )
+        partial_digests.extend(
+            _generate_digest_batch(
+                client,
+                batch,
+                models_to_try,
+                max_completion_tokens,
+                token_budget,
+            )
+        )
+
+    return _merge_digest_batches(partial_digests, len(lines))

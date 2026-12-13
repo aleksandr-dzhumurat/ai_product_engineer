@@ -1,5 +1,7 @@
 
 openai
+groq
+backoff
 pydantic-ai>=1.87,<2
 langfuse>=5
 

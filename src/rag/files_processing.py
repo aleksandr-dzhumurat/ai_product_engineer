@@ -100,7 +100,7 @@ def read_raw_data(
     limit = -1 reads all items.
     """
     if data_dir is None:
-        data_dir = Path(os.environ.get("DATA_DIR", "data"))
+        data_dir = Path(os.environ.get("COURSE_DATASETS_DIR", Path(__file__).resolve().parents[2] / "course_datasets"))
     file_path = Path(data_dir) / file_name
     res = []
     with gzip.open(file_path, "rt") as gz_file:
@@ -370,7 +370,7 @@ def build_index(input_dirs: Sequence[Path], *, log_dir: Path | None = None, prin
 
     print(f"\nIndexed {len(entries)} files from {len(input_dirs)} dir(s) -> {log_path}")
     if print_ingestion_hint:
-        print(f'\nTo ingest into ChromaDB run:\n  DATA_DIR="$(pwd)" python src/rag/ingestion.py --log-path {log_path} --collection <collection_name> --reset-collection')
+        print(f'\nTo ingest into ChromaDB run:\n  DATA_DIR="$(pwd)" python src/rag/ingestion.py --backend chroma --log-path {log_path} --collection <collection_name> --reset-collection')
 
 
 def main(argv: Sequence[str] | None = None) -> None:

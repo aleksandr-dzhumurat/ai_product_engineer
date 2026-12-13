@@ -6,8 +6,8 @@ import requests
 import streamlit as st
 
 # Configuration
-root_data_dir = '/srv/data'
-data_path = os.path.join(root_data_dir, 'client_segmentation.csv')
+root_data_dir = os.getenv('COURSE_DATASETS_DIR', '/srv/course_datasets')
+data_path = os.path.join(root_data_dir, 'client_segmentation.csv.gz')
 api_url = 'http://demo_api_service:8000/classifier/'
 
 # Load data
@@ -120,6 +120,6 @@ try:
 
 except FileNotFoundError:
     st.error(f'Data file not found at {data_path}')
-    st.info('Please ensure the client_segmentation.csv file exists in the data directory.')
+    st.info('Please ensure the client_segmentation.csv.gz file exists in the data directory.')
 except Exception as e:
     st.error(f'Error loading data: {e}')

@@ -30,7 +30,7 @@ Early stopping может вернуть best_epoch=0: тогда обучени
 
 ```bash
 python src/recsys/prepare_two_tower_dataset.py \
-  --dataset-dir data/recsys_hf_dataset_v2 \
+  --dataset-dir course_datasets/recsys_hf_dataset_v2 \
   --training-config src/recsys/two_tower_residual_config.json \
   --embeddings-archive data/two_tower_results/recsys-two-tower-train-20261202-155531-21358baa.tar.gz \
   --cloud-bundle data/cloud/recsys-two-tower-residual-v3
@@ -81,9 +81,9 @@ Sampled-softmax не является полным softmax по каталогу
 
 ```bash
 python src/recsys/prepare_two_tower_dataset.py \
-  --input data/Health_and_Personal_Care.jsonl.gz \
-  --metadata data/meta_Health_and_Personal_Care.jsonl.gz \
-  --output data/recsys_hf_dataset_v2
+  --input course_datasets/Health_and_Personal_Care.jsonl.gz \
+  --metadata course_datasets/meta_Health_and_Personal_Care.jsonl.gz \
+  --output course_datasets/recsys_hf_dataset_v2
 ```
 
 Для v2 подготовьте новую версию: добавлена таблица полной train-популярности.
@@ -91,7 +91,7 @@ python src/recsys/prepare_two_tower_dataset.py \
 Датасет HF-compatible Parquet содержит configurations `interactions` и `catalog`:
 
 ```text
-data/recsys_hf_dataset_v2/
+course_datasets/recsys_hf_dataset_v2/
   README.md
   manifest.json
   interactions/train.parquet
@@ -196,7 +196,7 @@ Test по умолчанию **не читается и не оценивает�
 
 ```bash
 python src/recsys/prepare_two_tower_dataset.py \
-  --dataset-dir data/recsys_hf_dataset_v2 \
+  --dataset-dir course_datasets/recsys_hf_dataset_v2 \
   --training-config src/recsys/two_tower_config.json \
   --cloud-bundle data/cloud/recsys-two-tower-pretrained-v2
 ```
@@ -216,7 +216,7 @@ python run.py --smoke
 python run.py --device cuda
 ```
 
-Все настройки доступны в `training_config.json`. Результаты — `artifacts/two_tower_v2`.
+Все настройки доступны в `training_config.json`. Результаты — `data/two_tower_v2`.
 При повторном запуске задайте новый `--output-dir`; существующий не перезаписывается.
 
 ## Артефакты v2

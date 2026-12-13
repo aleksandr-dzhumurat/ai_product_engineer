@@ -107,6 +107,6 @@ Use this to keep signal-heavy entries visible. Never collapse an article that ca
 - recommendations about the crawler or pipeline
 - a preamble explaining what you did, or a closing summary
 
-If a record looks like a navigation page, a duplicate or otherwise unusable, place it in its best-fitting topic without comment, or leave it out silently. Do not explain the choice.
+If a record looks like a navigation page, duplicate or otherwise unusable, include it in its best-fitting topic without comment. Never omit an input record.
 
 **Length.** No cap. Include every article.

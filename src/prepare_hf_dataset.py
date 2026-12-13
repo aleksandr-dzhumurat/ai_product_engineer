@@ -4,13 +4,13 @@ Local preparation requires only the standard library. For uploading install
 huggingface_hub and authenticate with `hf auth login` or HF_TOKEN.
 
 Examples:
-    python src/prepare_hf_dataset.py --source data/dataset --output data/hf_dataset
+    python src/prepare_hf_dataset.py --source course_datasets/dataset --output course_datasets/hf_dataset
     python src/prepare_hf_dataset.py --styles Impressionism Surrealism --max-per-class 400
-    python src/prepare_hf_dataset.py --output data/hf_upload --upload --repo user/artworks
+    python src/prepare_hf_dataset.py --output course_datasets/hf_upload --upload --repo user/artworks
 
 Load the result with:
     from datasets import load_dataset
-    dataset = load_dataset("imagefolder", data_dir="data/hf_dataset")
+    dataset = load_dataset("imagefolder", data_dir="course_datasets/hf_dataset")
 
 Existing output is never overwritten. Images must already be downloaded.
 """
@@ -122,8 +122,8 @@ def prepare_dataset(source, output, styles, max_per_class, seed, train_ratio, va
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--source", type=Path, default=Path("data/dataset"))
-    parser.add_argument("--output", type=Path, default=Path("data/hf_dataset"))
+    parser.add_argument("--source", type=Path, default=Path(os.getenv("COURSE_DATASETS_DIR", "course_datasets")) / "dataset")
+    parser.add_argument("--output", type=Path, default=Path(os.getenv("COURSE_DATASETS_DIR", "course_datasets")) / "hf_dataset")
     parser.add_argument("--styles", nargs="+", default=DEFAULT_STYLES)
     parser.add_argument("--max-per-class", type=int, default=400, help="0 = all images")
     parser.add_argument("--seed", type=int, default=42)

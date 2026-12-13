@@ -111,7 +111,7 @@ The logic is the same as: if every coin has a 50% chance of heads, then on avera
 Теория: Независимые вероятности, умножение вероятностей.
 
 $$
-P(\text{система работает}) = (0.999)^5 = 0.995 \approx 99.5\%
+P(\text{система работает}) = (0.999)^5 \approx 0.995
 $$
 
 ### Практический вывод:
@@ -180,9 +180,9 @@ $$
 
 | Параметр | Значение |
 |---|---|
-| Чувствительность *(P(алерт \| фрод))* | $P(A \mid F) = 0,99$ |
-| False positive *(P(алерт \| честная))* | $P(A \mid \neg F) = 0,01$ |
-| Доля фрода *(prior)* | $P(F) = 0,001$ |
+| Чувствительность *(P(алерт \| фрод))* | $P(A \mid F) = 0{,}99$ |
+| False positive *(P(алерт \| честная))* | $P(A \mid \neg F) = 0{,}01$ |
+| Доля фрода *(prior)* | $P(F) = 0{,}001$ |
 
 Вопрос: система подняла алерт — какова вероятность реального фрода?
 
@@ -201,7 +201,7 @@ $$
 где полная вероятность алерта:
 
 $$
-P(A) = P(A \mid F) \cdot P(F) \;+\; P(A \mid \neg F) \cdot P(\neg F)
+P(A) = P(A \mid F) \cdot P(F) + P(A \mid \neg F) \cdot P(\neg F)
 $$
 
 ---
@@ -209,11 +209,11 @@ $$
 Подстановка
 
 $$
-P(A) = 0,99 \times 0,001 + 0,01 \times 0,999 = 0,00099 + 0,00999 = 0,01098
+P(A) = 0{,}99 \times 0{,}001 + 0{,}01 \times 0{,}999 = 0{,}00099 + 0{,}00999 = 0{,}01098
 $$
 
 $$
-\boxed{P(F \mid A) = \frac{0,99 \times 0,001}{0,01098} = \frac{0,00099}{0,01098} \approx 9\%}
+\boxed{P(F \mid A) = \frac{0{,}99 \times 0{,}001}{0{,}01098} = \frac{0{,}00099}{0{,}01098} \approx 0{,}09}
 $$
 
 ---
@@ -221,19 +221,19 @@ $$
 Частотная интерпретация (1 млн транзакций)
 
 $$
-\underbrace{1\,000\,000}_{\text{всего}} \times 0{,}001 = \underbrace{1\,000}_{\text{реальный фрод}} \quad \text{и} \quad \underbrace{999\,000}_{\text{честные}}
+\underbrace{1\ 000\ 000}_{\text{всего}} \times 0{,}001 = \underbrace{1\ 000}_{\text{реальный фрод}} \quad \text{и} \quad \underbrace{999\ 000}_{\text{честные}}
 $$
 
 $$
-\text{Алертов на фрод: } 1\,000 \times 0{,}99 = 990
+\text{Алертов на фрод: } 1\ 000 \times 0{,}99 = 990
 $$
 
 $$
-\text{Ложных алертов: } 999\,000 \times 0{,}01 = 9\,990
+\text{Ложных алертов: } 999\ 000 \times 0{,}01 = 9\ 990
 $$
 
 $$
-P(F \mid A) = \frac{990}{990 + 9\,990} = \frac{990}{10\,980} \approx 9\%
+P(F \mid A) = \frac{990}{990 + 9\ 990} = \frac{990}{10\ 980} \approx 0{,}09
 $$
 
 ---
@@ -243,10 +243,10 @@ $$
 > Из 10 980 алертов в день лишь 990 — реальный фрод.
 > То есть ~9 из 10 заблокированных транзакций принадлежат честным клиентам.
 
-Даже при точности $99\%$ — низкая база $P(F) = 0,1\%$ «захлёстывает» систему ложными срабатываниями.
+Даже при точности 99% — низкая база $P(F)$ = 0,1% «захлёстывает» систему ложными срабатываниями.
 
 $$
-\text{Precision} = \frac{TP}{TP + FP} = \frac{990}{10\,980} \approx 9\%
+\text{Precision} = \frac{TP}{TP + FP} = \frac{990}{10\ 980} \approx 0{,}09
 $$
 
 Вывод: чем реже событие, тем важнее не только *sensitivity*, но и *specificity*.
@@ -342,8 +342,8 @@ $$
 
 ### Теория:
 - Вероятность угадать за N попыток: $P = \frac{N}{10^6}$
-- После 100 попыток: $P = 0,01\%$
-- После 10 000 попыток: $P = 1\%$
+- После 100 попыток: $P$ = 0,01%
+- После 10 000 попыток: $P$ = 1%
 
 ### Практический вывод:
 ```
@@ -421,7 +421,7 @@ This is a mathematical statistics / probability theory problem about rerolling a
 
 You roll a die, after which you have two options:
 
-1. Take an amount of dollars equal to the number rolled (if you rolled $k$ — you get $\$k$)
+1. Take an amount of dollars equal to the number rolled (if you rolled $k$ — you get $k$ dollars)
 
 2. Reject the result of the first roll and roll the die a second time. Then take as many dollars as came up on the second roll (the second roll can no longer be rejected)
 
@@ -435,7 +435,7 @@ Try to pause here and solve it on your own first.
 
 Got it? Then let's work through it together:
 
-Let $A$ be the first roll and $B$ the second (repeat) roll, where $A, B \in \{1, 2, 3, 4, 5, 6\}$.
+Let $A$ be the first roll and $B$ the second (repeat) roll, where $A, B \in \lbrace 1, 2, 3, 4, 5, 6 \rbrace$.
 
 ## Choosing the strategy
 

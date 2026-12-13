@@ -1,5 +1,7 @@
 # AI Product engineer
 
+Датасеты хранятся в `course_datasets/`, модели, кэши и результаты — в `data/`. [Настройка путей и запуск](src/DATA_LAYOUT.md).
+
 Всем привет! Вы в репозитории курса AI product engineer.
 
 Who am I? Мой [linkedin](https://www.linkedin.com/in/aleksandr-dzhumurat/) и [tg: Машинист продакшна](https://t.me/locomotive_production_driver), где я пишу о продуктовом ML
@@ -110,7 +112,7 @@ Who am I? Мой [linkedin](https://www.linkedin.com/in/aleksandr-dzhumurat/) и
 
 | Материалы | Видео |
 | --- | --- |
-| [Notebook: nlp_problems.ipynb](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_01_ml_products_03_nlp_problems.ipynb) | [![Лекция 03 vol 1 Векторизация текста Bag of Words](http://img.youtube.com/vi/h0XiVQ-OvOI/0.jpg)](http://www.youtube.com/watch?v=h0XiVQ-OvOI "Лекция 03 vol 1 Векторизация текста Bag of Words") |
+| • [Notebook: nlp_problems.ipynb](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_01_ml_products_03_nlp_problems.ipynb)<br>• [Notebook: предобученные эмбеддинги, классификация текста на PyTorch](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_04_deep_dive_13_pretrained_vectors.ipynb) | [![Лекция 03 vol 1 Векторизация текста Bag of Words](http://img.youtube.com/vi/h0XiVQ-OvOI/0.jpg)](http://www.youtube.com/watch?v=h0XiVQ-OvOI "Лекция 03 vol 1 Векторизация текста Bag of Words") |
 
 #### Домашка
 
@@ -126,7 +128,7 @@ Who am I? Мой [linkedin](https://www.linkedin.com/in/aleksandr-dzhumurat/) и
 
 | Материалы | Видео |
 | --- | --- |
-| • Теория: продолжаем обзор нюансов обучения LLM — [Cracking LLM basics](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/slides/cracking_llm/cracking_llm_basics.md)<br>• Воркшоп: архитектурный подход RAG — [src/rag](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/src/rag/README.md)<br>• [Notebook: ollama embeddings](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_02_ml_products_03_knowledgebase_rag.ipynb) | [![Лекция 03 vol 2. Векторизация текста Word2Vec Transformers](http://img.youtube.com/vi/csqW3HF_3p8/0.jpg)](http://www.youtube.com/watch?v=csqW3HF_3p8 "Лекция 03 vol 2. Векторизация текста Word2Vec Transformers") |
+| • Теория: продолжаем обзор нюансов обучения LLM — [Cracking LLM basics](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/slides/cracking_llm/cracking_llm_basics.md)<br>• Воркшоп: архитектурный подход RAG — [src/rag](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/src/rag/README.md)<br>• [Notebook: ollama embeddings](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_02_ml_products_03_knowledgebase_rag.ipynb)<br>• [Notebook: RAG](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_02_ml_products_02_search_rag.ipynb) | [![Лекция 03 vol 2. Векторизация текста Word2Vec Transformers](http://img.youtube.com/vi/csqW3HF_3p8/0.jpg)](http://www.youtube.com/watch?v=csqW3HF_3p8 "Лекция 03 vol 2. Векторизация текста Word2Vec Transformers") |
 
 ## Неделя 8: AI агенты
 
@@ -151,6 +153,10 @@ Who am I? Мой [linkedin](https://www.linkedin.com/in/aleksandr-dzhumurat/) и
 | **Упаковка Docker. Streamlit**<br>• Разбираем как работает [train.py](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/src/train.py) (до объяснения inference) | [![Лекция 02 vol 2: Вывод модели в продакшн: упаковка Docker. Streamlit](http://img.youtube.com/vi/przsL26slSA/0.jpg)](http://www.youtube.com/watch?v=przsL26slSA "Лекция 02 vol 2: Вывод модели в продакшн: упаковка Docker. Streamlit") |
 | **Трекинг экспериментов. MLflow + Hyperopt in action**<br>• Разбираем код логирования экспериментов [parameters_tuning.py](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/src/parameters_tuning.py)<br>• [Notebook: mflow_powered_classifier.ipynb](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_01_ml_products_02_mflow_powered_classifier.ipynb) | [![Лекция 05: Трекинг экспериментов. MLFlow.](http://img.youtube.com/vi/Zeo6fqrTc1A/0.jpg)](http://www.youtube.com/watch?v=Zeo6fqrTc1A "Лекция 05: Трекинг экспериментов. MLFlow.") |
 
+#### Домашка
+
+- [Notebook: machine_learning_production_docker_hw.ipynb](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_01_ml_products_02_machine_learning_production_docker_hw.ipynb)
+
 ## Неделя 10: Поиск. Telegram бот
 
 Интеграция поискового сервиса с Telegram-ботом (+ CLI).
@@ -168,6 +174,10 @@ Who am I? Мой [linkedin](https://www.linkedin.com/in/aleksandr-dzhumurat/) и
 | **Коллаборативная фильтрация:**<br>• [Notebook: recommendation_system_collaborative.ipynb](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_03_sys_design_02_recommendation_system_collaborative.ipynb) |  |
 | **Двухуровневые рексис:**<br>• [Notebook: recommendation_system_ecom.ipynb](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_03_sys_design_03_recommendation_system_ecom.ipynb) |  |
 
+#### Домашка
+
+- [Notebook: recommendation_system_hw.ipynb](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_03_sys_design_01_recommendation_system_hw.ipynb)
+
 ## Неделя 12: Многорукие бандиты
 
 Многорукие бандиты как пример realtime ML, изучаем FastAPI.
@@ -182,7 +192,15 @@ Who am I? Мой [linkedin](https://www.linkedin.com/in/aleksandr-dzhumurat/) и
 
 - [Notebook: Основы вероятности](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_04_deep_dive_00_probability.ipynb)
   * [применение для system design](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/slides/probability_statistics_ab_tests.md)
+- [Notebook: Задачи на теорию вероятностей (домашка)](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_04_deep_dive_00_probability_hw_1_proba.ipynb)
 - [Notebook: Naive Bayes classifier](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_04_deep_dive_00_probability_hw_2_naive_bayes.ipynb)
+- [Notebook: Аналитика (домашка)](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_04_deep_dive_00_probability_hw_3_stat.ipynb)
+- [Notebook: Вычисление конверсии (домашка)](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_04_deep_dive_07_analytics_conversions_hw.ipynb)
+
+Для углублённого изучения:
+
+- [Notebook: анализ больших данных в Polars](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_04_deep_dive_08_spark_big_data_analysis.ipynb)
+- [Notebook: эмбеддинги изображений](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_04_deep_dive_12_image_embeddings.ipynb)
 
 # Курсовой проект
 

@@ -1,11 +1,11 @@
 # --- AI Travel Assistant Agent with Google Places API Integration ---
-# Rewritten with PydanticAI (https://ai.pydantic.dev/) running on Nebius
-# Token Factory: https://docs.tokenfactory.nebius.com/integrations/agents/pydantic
+# Rewritten with PydanticAI (https://ai.pydantic.dev/) running on Groq:
+# https://ai.pydantic.dev/models/groq/
 #
-# The agent talks to Nebius via the OpenAI-compatible API using NebiusProvider;
-# NEBIUS_API_KEY and optional LLM_MODEL / LLM_BASE_URL overrides are read from
-# the repo .env. Google Places access stays in plain Python tool functions,
-# which PydanticAI exposes to the model automatically.
+# The agent talks to Groq via GroqProvider/GroqModel; GROQ_API_KEY and
+# optional TRAVEL_AGENT_MODEL / GROQ_BASE_URL overrides are read from the repo .env.
+# Google Places access stays in plain Python tool functions, which
+# PydanticAI exposes to the model automatically.
 
 import asyncio
 import os
@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import backoff
 from dotenv import load_dotenv
 
 # Load this agent's .env regardless of the current working directory, and fallback to repo root .env.
@@ -20,11 +21,11 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env")
 
 from geocoding_api import GooglePlaceApi
-from openai import AsyncOpenAI
 from pydantic_ai import Agent
 from pydantic_ai.agent import InstrumentationSettings
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.nebius import NebiusProvider
+from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
+from pydantic_ai.models.groq import GroqModel
+from pydantic_ai.providers.groq import GroqProvider
 
 # Initialize Langfuse tracing if credentials are present
 langfuse_client = None
@@ -36,16 +37,16 @@ if os.environ.get("LANGFUSE_PUBLIC_KEY") and os.environ.get("LANGFUSE_SECRET_KEY
     print("[SYSTEM] Langfuse tracing enabled.")
 
 # --- Configuration ---
-DEFAULT_BASE_URL = "https://api.studio.nebius.com/v1"
-MODEL_NAME = (
-    os.environ.get("LLM_MODEL")
-    or os.environ.get("NEBIUS_MODEL")
-    or "Qwen/Qwen3-30B-A3B-Instruct-2507"
-)
+DEFAULT_BASE_URL = "https://api.groq.com"
+# Deliberately not sharing GROQ_MODEL with dummy_agent.py: this script needs real
+# tool calling, and gpt-oss is tuned for that. qwen/qwen3.8-27b (picked for
+# dummy_agent.py to avoid its JSON-wrapped replies) loops on redundant tool calls
+# here and quickly hits Groq's per-minute token rate limit.
+MODEL_NAME = os.environ.get("TRAVEL_AGENT_MODEL", "openai/gpt-oss-20b")
 
-api_key = os.environ.get("NEBIUS_API_KEY")
+api_key = os.environ.get("GROQ_API_KEY")
 if not api_key:
-    raise ValueError("NEBIUS_API_KEY environment variable is required")
+    raise ValueError("GROQ_API_KEY environment variable is required")
 
 TRAVEL_INSTRUCTION = """
 You are a World-Class AI Travel Planner specializing in finding places, calculating routes,
@@ -148,23 +149,48 @@ def search_places(query: str, location: str) -> dict[str, Any]:
 
 # --- Agent ---
 
-def create_travel_agent() -> Agent:
-    """Create the travel agent with Google Places API tools on Nebius."""
-    base_url = (
-        os.environ.get("LLM_BASE_URL")
-        or os.environ.get("NEBIUS_BASE_URL")
-        or DEFAULT_BASE_URL
-    )
-    if base_url.rstrip("/") != DEFAULT_BASE_URL:
-        # Non-default Nebius endpoint: bring our own OpenAI-compatible client
-        provider = NebiusProvider(
-            api_key=api_key,
-            openai_client=AsyncOpenAI(base_url=base_url, api_key=api_key),
-        )
-    else:
-        provider = NebiusProvider(api_key=api_key)
+# Groq's per-minute/per-day rate limits (429) and transient 5xx errors are worth
+# retrying; auth/bad-request errors (400/401/403/404) are not.
+_RETRYABLE_HTTP_STATUS = {429, 500, 502, 503, 504}
 
-    model = OpenAIChatModel(MODEL_NAME, provider=provider)
+
+def _giveup_on_model_error(e: Exception) -> bool:
+    if isinstance(e, ModelHTTPError):
+        return e.status_code not in _RETRYABLE_HTTP_STATUS
+    return False  # ModelAPIError (connection errors) are always retried
+
+
+def _log_backoff(details: dict) -> None:
+    exc = details["exception"]
+    print(
+        f"[SYSTEM] {type(exc).__name__} (attempt {details['tries']}): "
+        f"retrying in {details['wait']:.1f}s..."
+    )
+
+
+def _log_giveup(details: dict) -> None:
+    exc = details["exception"]
+    print(f"[SYSTEM] Giving up after {details['tries']} attempts: {exc}")
+
+
+@backoff.on_exception(
+    backoff.expo,
+    (ModelHTTPError, ModelAPIError),
+    max_tries=5,
+    max_time=120,
+    giveup=_giveup_on_model_error,
+    on_backoff=_log_backoff,
+    on_giveup=_log_giveup,
+)
+async def run_agent_with_retry(agent: Agent, user_query_text: str):
+    return await agent.run(user_query_text)
+
+
+def create_travel_agent() -> Agent:
+    """Create the travel agent with Google Places API tools on Groq."""
+    base_url = os.environ.get("GROQ_BASE_URL", DEFAULT_BASE_URL)
+    provider = GroqProvider(api_key=api_key, base_url=base_url)
+    model = GroqModel(MODEL_NAME, provider=provider)
     return Agent(
         model,
         instructions=TRAVEL_INSTRUCTION,
@@ -175,7 +201,7 @@ async def main():
     """Main execution function"""
 
     print("--- AI Travel Assistant Agent with Google Places API ---")
-    print(f"Agent: TravelPlannerAgent using {MODEL_NAME} via Nebius (PydanticAI)")
+    print(f"Agent: TravelPlannerAgent using {MODEL_NAME} via Groq (PydanticAI)")
     print("Tools: get_coordinates, search_places (Google Places API)")
     print("-" * 60)
 
@@ -186,9 +212,23 @@ async def main():
 
         print("\n[AGENT] Processing your request using Google Places tools...")
         print("-" * 60)
-        result = await agent.run(user_query_text)
+        if langfuse_client is not None:
+            # PydanticAI's own auto-instrumentation names every trace "agent run"
+            # with no user_id, which is why the Langfuse dashboard showed
+            # "Unknown"/"agent run" trace names and Users=0. Wrapping the run in a
+            # named root span + propagate_attributes fixes both.
+            from langfuse import propagate_attributes
+
+            with langfuse_client.start_as_current_observation(
+                name="travel_planner_agent", as_type="agent", input=user_query_text
+            ) as span:
+                with propagate_attributes(user_id="cli-demo-user", trace_name="travel_planner_agent"):
+                    result = await run_agent_with_retry(agent, user_query_text)
+                span.update(output=result.output)
+        else:
+            result = await run_agent_with_retry(agent, user_query_text)
         print(f"[AGENT RESPONSE] {result.output}")
-        usage = result.usage()
+        usage = result.usage
         print(f"[SYSTEM] Token usage: requests={usage.requests} total={usage.total_tokens}")
 
     except Exception as e:

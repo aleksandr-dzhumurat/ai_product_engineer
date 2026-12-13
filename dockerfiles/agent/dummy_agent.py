@@ -27,14 +27,14 @@ def read_template(template_file_name: str, params: t.Optional[dict] = None):
         msg_template = f.read()
     return msg_template
 
-nebius_api_key = os.environ.get("NEBIUS_API_KEY", "")
-if not nebius_api_key:
-    print("⚠️  NEBIUS_API_KEY is not set - LLM calls will fail")
+groq_api_key = os.environ.get("GROQ_API_KEY", "")
+if not groq_api_key:
+    print("⚠️  GROQ_API_KEY is not set - LLM calls will fail")
 llm = ChatOpenAI(
-    model=os.environ.get("LLM_MODEL") or os.environ.get("NEBIUS_MODEL", "google/gemma-3-27b-it"),
+    model=os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b"),
     temperature=0.1,
-    base_url=os.environ.get("LLM_BASE_URL") or os.environ.get("NEBIUS_BASE_URL", "https://api.tokenfactory.nebius.com/v1/"),
-    api_key=nebius_api_key,
+    base_url=os.environ.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
+    api_key=groq_api_key,
 )
 
 openai_template = read_template('openai_event_preparing')
@@ -49,13 +49,22 @@ prompt = ChatPromptTemplate.from_messages(
 )
 
 
-def get_json(input_str) -> dict:
+REQUIRED_EVENT_FIELDS = {"date", "city", "address", "description"}
+
+
+def get_json(input_str) -> dict | None:
+    # Some models (e.g. gpt-oss on Groq) wrap every reply in JSON, including
+    # plain clarifying questions like {"question": "..."}. Only treat a match
+    # as the finished extraction if it actually carries the target schema.
     json_pattern = re.compile(r"\{.*?\}", re.DOTALL)
-    json_matches = json_pattern.findall(input_str)
-    res = None
-    if len(json_matches) > 0:
-        res = json.loads(json_matches[0])
-    return res
+    for match in json_pattern.findall(input_str):
+        try:
+            candidate = json.loads(match)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(candidate, dict) and REQUIRED_EVENT_FIELDS.issubset(candidate):
+            return candidate
+    return None
 
 def get_or_create_chat(user_id):
     if user_id not in chats_db:
