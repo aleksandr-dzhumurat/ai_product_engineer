@@ -1,14 +1,17 @@
 import logging
+import json
 import os
+import time
+from uuid import uuid4
 from dataclasses import dataclass
 from pathlib import Path
 
 import backoff
-import openai
+import groq
 from dotenv import load_dotenv
-from openai import OpenAI
+from groq import Groq
 
-from metrics import record_llm_request, record_llm_tokens
+from metrics import configure_otlp_logging, record_llm_request, record_llm_tokens
 
 log = logging.getLogger(__name__)
 
@@ -19,25 +22,26 @@ log = logging.getLogger(__name__)
 # a var already exported in the shell.
 load_dotenv(Path(__file__).with_name(".env"))
 
-g_client = None
+g_client: Groq | None = None
 
 
 class Config:
-    NEBIUS_API_KEY: str = os.environ.get("NEBIUS_API_KEY", "")
-    # google/gemma-3-27b-it is newsfeed's known-working default; the digest
-    # task here (topic-classifying 100+ articles against an 11-way rubric)
-    # is a heavier reasoning task than newsfeed's line-by-line translation,
-    # so a stronger NEBIUS_MODEL override may be worth setting in .env.
-    NEBIUS_MODEL: str = os.environ.get("NEBIUS_MODEL", "google/gemma-3-27b-it")
-    NEBIUS_FALLBACK_MODEL: str | None = os.environ.get("NEBIUS_FALLBACK_MODEL") or None
+    GROQ_API_KEY: str = os.environ.get("GROQ_API_KEY", "")
+    GROQ_MODEL: str = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
+    GROQ_FALLBACK_MODEL: str | None = os.environ.get("GROQ_FALLBACK_MODEL") or None
+    GROQ_MAX_COMPLETION_TOKENS: int = int(os.environ.get("GROQ_MAX_COMPLETION_TOKENS", "8192"))
+    GROQ_REASONING_EFFORT: str | None = os.environ.get("GROQ_REASONING_EFFORT", "medium") or None
+
 
 config = Config()
-if not config.NEBIUS_API_KEY:
-    log.warning("NEBIUS_API_KEY is not set - digest generation will fail")
+if not config.GROQ_API_KEY:
+    log.warning("GROQ_API_KEY is not set - digest generation will fail")
+
 
 # Custom exceptions for better error handling
 class RetryableAPIError(Exception):
     """Raised for transient API errors that can be retried (timeout, rate limit, etc)"""
+
 
 class BlockedContentError(Exception):
     """Raised when content is blocked - should NOT be retried"""
@@ -48,96 +52,147 @@ class GenAIResponse:
     text: str
     model: str
 
-def get_client() -> OpenAI:
+
+def get_client() -> Groq:
     global g_client
     if g_client is None:
-        g_client = OpenAI(
-            base_url="https://api.tokenfactory.nebius.com/v1/",
-            api_key=config.NEBIUS_API_KEY,
-        )
+        g_client = Groq(api_key=config.GROQ_API_KEY)
     return g_client
 
+
 def validate_credentials() -> None:
-    """Make one minimal Nebius call at startup so a bad/expired
-    NEBIUS_API_KEY aborts immediately with a clear error, instead of only
+    """Make one minimal Groq call at startup so a bad/expired
+    GROQ_API_KEY aborts immediately with a clear error, instead of only
     surfacing later inside a generate_digest() call."""
     try:
         generate(get_client(), "ping", system_prompt="Reply with just: pong")
     except Exception as e:
         if _is_invalid_key_error(e):
-            raise RuntimeError(f"NEBIUS_API_KEY rejected by Nebius ({config.NEBIUS_MODEL}): {e}") from e
+            raise RuntimeError(f"GROQ_API_KEY rejected by Groq ({config.GROQ_MODEL}): {e}") from e
         log.warning(
-            "⚠️  Nebius credential check failed with a non-auth error (%s: %s) - continuing, this may be transient",
+            "⚠️  Groq credential check failed with a non-auth error (%s: %s) - continuing, this may be transient",
             type(e).__name__, e,
         )
 
 
-def _is_invalid_key_error(exc) -> bool:
-    return isinstance(exc, openai.AuthenticationError)
+def _is_invalid_key_error(exc: Exception) -> bool:
+    return isinstance(exc, groq.AuthenticationError)
 
 
-def _is_quota_exhausted_error(exc) -> bool:
-    return isinstance(exc, openai.RateLimitError)
+def _is_quota_exhausted_error(exc: Exception) -> bool:
+    return isinstance(exc, groq.RateLimitError) or (
+        isinstance(exc, groq.APIStatusError) and getattr(exc, "status_code", None) == 402
+    )
 
 
-def _log_giveup(details):
+def _supports_reasoning_effort(model: str) -> bool:
+    return model.startswith(("openai/gpt-oss", "qwen/qwen3"))
+
+
+def _log_giveup(details) -> None:
     exc = details["exception"]
     if _is_invalid_key_error(exc):
-        log.error("🔑 NEBIUS_API_KEY is invalid or rejected by Nebius — check the key in .env. Details: %s", exc)
+        log.error("🔑 GROQ_API_KEY is invalid or rejected by Groq — check the key in .env. Details: %s", exc)
     else:
-        log.error("❌ All %d Nebius attempts failed: %s", details["tries"], exc)
+        log.error("❌ All %d Groq attempts failed: %s", details["tries"], exc)
 
 
 @backoff.on_exception(
     backoff.expo,
-    (RetryableAPIError, openai.APIError),
+    (RetryableAPIError, groq.APIError),
     max_tries=5,
     max_time=60,
-    giveup=lambda e: isinstance(e, openai.APIError) and not isinstance(e, (openai.RateLimitError, openai.APIConnectionError, openai.InternalServerError)),
+    giveup=lambda e: isinstance(e, groq.APIError)
+    and not isinstance(e, (groq.RateLimitError, groq.APIConnectionError, groq.InternalServerError)),
     on_giveup=_log_giveup,
 )
-def generate(api_client, user_prompt, system_prompt, model=None):
+def generate(api_client: Groq, user_prompt: str, system_prompt: str, model: str | None = None) -> GenAIResponse:
+    # Also support direct CLI/library calls that do not enter through feed.py.
+    configure_otlp_logging()
+    started = time.perf_counter()
+    request_id = uuid4().hex  # one ID per API attempt, including backoff retries
     record_llm_request()  # dead-man's-switch heartbeat - see metrics.py
-    model = model or config.NEBIUS_MODEL
-    response = api_client.chat.completions.create(
-        model=model,
-        temperature=0.3,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": [{"type": "text", "text": user_prompt}]},
-        ],
-    )
+    model = model or config.GROQ_MODEL
 
-    if response is None:
+    request_kwargs: dict = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 1,
+        "max_completion_tokens": config.GROQ_MAX_COMPLETION_TOKENS,
+        "top_p": 1,
+        "stream": True,
+        "stop": None,
+    }
+    if config.GROQ_REASONING_EFFORT and _supports_reasoning_effort(model):
+        request_kwargs["reasoning_effort"] = config.GROQ_REASONING_EFFORT
+
+    completion = api_client.chat.completions.create(**request_kwargs)
+    if completion is None:
         log.error("❌ API returned None response. Input text (first 300 chars): %s", user_prompt[:300])
         raise RetryableAPIError("API returned None response")
 
-    choice = response.choices[0] if response.choices else None
-    response_text = choice.message.content if choice is not None else None
-    if response_text is None:
-        finish_reason = getattr(choice, "finish_reason", "unknown") if choice is not None else "unknown"
-        if finish_reason == "content_filter":
+    parts: list[str] = []
+    finish_reason: str | None = None
+    usage = None
+    provider_request_id = None
+
+    for chunk in completion:
+        provider_request_id = getattr(chunk, "id", None) or provider_request_id
+        choice = chunk.choices[0] if chunk.choices else None
+        if choice is not None:
+            if choice.delta and choice.delta.content:
+                parts.append(choice.delta.content)
+            if choice.finish_reason:
+                finish_reason = choice.finish_reason
+        x_groq = getattr(chunk, "x_groq", None)
+        if x_groq is not None and getattr(x_groq, "usage", None) is not None:
+            usage = x_groq.usage
+        elif getattr(chunk, "usage", None) is not None:
+            usage = chunk.usage
+
+    # Account for provider-reported usage even if the response is empty/blocked.
+    # Do not include prompts, generated content or credentials in this event.
+    event = {
+        "event": "llm_usage" if usage is not None else "llm_usage_missing",
+        "provider": "groq",
+        "request_id": request_id,
+        "provider_request_id": provider_request_id,
+        "model": model,
+        "finish_reason": finish_reason,
+        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+        "usage_available": usage is not None,
+    }
+    if usage is not None:
+        event.update(prompt_tokens=usage.prompt_tokens,
+                     completion_tokens=usage.completion_tokens,
+                     total_tokens=usage.total_tokens)
+        log.info(json.dumps(event, ensure_ascii=False))
+        record_llm_tokens(usage.prompt_tokens, usage.completion_tokens, model=model)
+    else:
+        # Unknown usage is not zero consumption; do not invent token counts.
+        log.warning(json.dumps(event, ensure_ascii=False))
+
+    response_text = "".join(parts)
+    if not response_text:
+        reason = finish_reason or "unknown"
+        if reason == "content_filter":
             log.warning(
-                "⚠️  CONTENT BLOCKED by Nebius API. Input text (first 300 chars): %s",
+                "⚠️  CONTENT BLOCKED by Groq API. Input text (first 300 chars): %s",
                 user_prompt[:300],
             )
             # Don't retry blocked content - it's permanent
-            raise BlockedContentError(f"Content blocked: {finish_reason}")
-        else:
-            log.error("❌ No text in response, finish_reason=%s. Input text (first 300 chars): %s", finish_reason, user_prompt[:300])
-            raise RetryableAPIError("API returned response without text")
-
-    if response.usage:
-        log.info(
-            "🔢 tokens (model=%s): prompt=%d completion=%d total=%d",
-            model, response.usage.prompt_tokens, response.usage.completion_tokens, response.usage.total_tokens,
-        )
-        record_llm_tokens(response.usage.prompt_tokens, response.usage.completion_tokens, model=model)
+            raise BlockedContentError(f"Content blocked: {reason}")
+        log.error("❌ No text in response, finish_reason=%s. Input text (first 300 chars): %s", reason, user_prompt[:300])
+        raise RetryableAPIError("API returned response without text")
 
     return GenAIResponse(
         text=response_text,
         model=model,
     )
+
 
 DIGEST_SYSTEM_PROMPT = """
 
@@ -269,31 +324,26 @@ def generate_digest(jsonl_text: str) -> str:
     """Turn a JSONL blob of {link, title, publish_date} records into a
     Markdown reading digest organized by topic (DIGEST_SYSTEM_PROMPT).
 
-    Raises on failure rather than returning the input unchanged. newsfeed's
-    translate_message (this function's ancestor) safely degrades by
-    returning the original text when translation fails - untranslated is
-    still readable. Here that same pattern would return raw JSONL in place
-    of a digest: a broken, misleading document rather than an obvious
-    failure. The caller (feed.py --generate) is expected to let this
-    propagate."""
-    g_client = get_client()
+    Raises on failure rather than returning the input unchanged.
+    """
+    client = get_client()
 
-    models_to_try = [config.NEBIUS_MODEL]
-    if config.NEBIUS_FALLBACK_MODEL and config.NEBIUS_FALLBACK_MODEL != config.NEBIUS_MODEL:
-        models_to_try.append(config.NEBIUS_FALLBACK_MODEL)
+    models_to_try = [config.GROQ_MODEL]
+    if config.GROQ_FALLBACK_MODEL and config.GROQ_FALLBACK_MODEL != config.GROQ_MODEL:
+        models_to_try.append(config.GROQ_FALLBACK_MODEL)
 
-    for model in models_to_try:
-        is_last_model = model == models_to_try[-1]
+    for idx, model in enumerate(models_to_try):
+        is_last_model = idx == len(models_to_try) - 1
         try:
-            response = generate(g_client, jsonl_text, system_prompt=DIGEST_SYSTEM_PROMPT, model=model)
-            if response is None or response.text is None:
+            response = generate(client, jsonl_text, system_prompt=DIGEST_SYSTEM_PROMPT, model=model)
+            if response is None or not response.text:
                 raise RetryableAPIError(f"LLM returned no text (model={model})")
             return _strip_code_fence(response.text)
         except BlockedContentError:
             raise
         except Exception as e:
             if _is_quota_exhausted_error(e) and not is_last_model:
-                log.warning("📊 Quota exhausted for model=%s, falling back to %s", model, models_to_try[models_to_try.index(model) + 1])
+                log.warning("📊 Quota exhausted for model=%s, falling back to %s", model, models_to_try[idx + 1])
                 continue
             log.error("❌ Error in generate_digest (model=%s): %s: %s", model, type(e).__name__, e)
             raise

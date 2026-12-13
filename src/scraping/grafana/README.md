@@ -78,3 +78,85 @@ Set each rule's **No data** state to `Alerting` — that is the whole point of t
 **`model` can be an empty string** — `record_llm_tokens` passes `model or ""`. The tokens-by-model table maps that to `(model unset)`.
 
 **`llm.requests` counts backoff retries.** `generate()` is wrapped in `@backoff.on_exception(..., max_tries=5)`, and backoff re-invokes the whole decorated function per attempt, so one logical translation can add up to 5. The counter answers "are we reaching the API at all", not "how many digests were produced".
+
+## Logging (Loki)
+
+Python `logging` records from `feed.py`, `blog_rss_scrapers.py`, `blog_feed_scrapers.py`, `browser_use.py`, `llm_client.py`, and `tg_pusher.py` are exported to **Grafana Cloud Loki** over OTLP (`${GRAFANA_OTLP_ENDPOINT}/v1/logs`) in addition to `stdout` / `run.log`.
+
+### How it is wired
+
+* [`utils.configure_logging()`](../utils.py) calls [`metrics.configure_otlp_logging()`](../metrics.py), attaching an OpenTelemetry `LoggingHandler` (`INFO` level and above) backed by `BatchLogRecordProcessor` and `OTLPLogExporter`.
+* `atexit.register(provider.shutdown)` flushes pending log records on exit for short-lived CLI runs (`feed.py --generate`, `blog_rss_scrapers.py`, etc.).
+* Resource attributes match the metrics pipeline: `service.name="blogfeed"` and `service.instance.id=<hostname>`.
+
+### Environment variables (`src/scraping/.env`)
+
+| Variable | Purpose |
+|---|---|
+| `GRAFANA_LOGS_TOKEN` | Access Policy token with `logs:write` scope. Separate from `GRAFANA_CLOUD_TOKEN` (`metrics:write` only). If unset, OTLP log export is disabled and logs stay local. |
+| `GRAFANA_OTLP_ENDPOINT` | Shared OTLP gateway URL (default `https://otlp-gateway-prod-eu-west-2.grafana.net/otlp`, without `/v1/logs`). |
+| `GRAFANA_OTLP_INSTANCE_ID` | Shared OTLP instance ID used as Basic Auth username (default `1813255`). |
+
+### Querying in Grafana Explore
+
+Select the hosted Loki datasource (usually `grafanacloud-graynettle2032-logs`) in **Explore** and query by resource label:
+
+```logql
+# All blogfeed logs
+{service_name="blogfeed"}
+
+# Errors only
+{service_name="blogfeed"} |= "ERROR"
+
+# Digest generation & LLM token logs
+{service_name="blogfeed"} |~ "generate_digest|tokens|digest watchdog"
+```
+
+### Token usage per LLM request
+
+`llm_client.generate()` emits a JSON log event after consuming the Groq stream:
+
+```logql
+{service_name="blogfeed"} | json | event="llm_usage"
+```
+
+Each event contains `provider`, `model`, `request_id` (one per API attempt),
+`provider_request_id`, `prompt_tokens`, `completion_tokens`, `total_tokens`,
+`finish_reason`, `duration_ms`, and `usage_available=true`. Expand the log row
+to inspect the parsed fields. Prompts and generated text are not included in
+this usage event. The existing `llm_tokens_total` Prometheus counter is also
+updated; Loki events describe individual requests rather than a cumulative
+counter.
+
+Usage is read from either `chunk.x_groq.usage` or `chunk.usage`. It is logged
+before checking for an empty/blocked text response, so provider-reported token
+consumption is retained for these unsuccessful responses too. A completed
+stream without usage emits `event="llm_usage_missing"` instead of inventing
+zero consumption. Calls that fail before usage arrives cannot report an exact
+token count; this is not a replacement for provider billing records.
+
+The OTLP handler is initialized by both `configure_logging()` and direct
+`generate()` calls. `GRAFANA_LOGS_TOKEN` with `logs:write` is required for Loki;
+the metrics-only `GRAFANA_CLOUD_TOKEN` is not sufficient. Restart the running
+scraper after updating this code so it picks up the new event format and
+logging setup. To inspect missing usage:
+
+```logql
+{service_name="blogfeed"} | json | event="llm_usage_missing"
+```
+
+Local regression checks (no API calls and no export to Grafana):
+
+```bash
+src/scraping/.venv/bin/python -m unittest discover -s src/scraping/tests -v
+```
+
+Verify token & endpoint connectivity without running the scraper:
+
+```bash
+curl -s -u "${GRAFANA_OTLP_INSTANCE_ID}:${GRAFANA_LOGS_TOKEN}" \
+  -X POST "${GRAFANA_OTLP_ENDPOINT}/v1/logs" \
+  -H "Content-Type: application/json" -d '{}' -o /dev/null -w "%{http_code}\n"
+```
+
+`204` (or `400` on empty payload) confirms authentication and `logs:write` scope; `401` means the token is invalid or missing `logs:write`.

@@ -7,7 +7,7 @@
 * [Q30–Q39: практические ситуации](#practical-cases)
 * [Расчётные задачи](#bonus-tasks)
 
-## Q1 Probability distributions
+## Q1 — Распределения вероятностей (Probability distributions)
 
 
 ### Normal distribution
@@ -98,9 +98,9 @@ Where:
 
 
 
-## Q2 — Law of Large Numbers vs Central Limit Theorem
+## Q2 — Закон больших чисел и центральная предельная теорема
 
-**Question:** What does each theorem say about a sample mean, and what assumptions are needed?
+**Вопрос:** Что утверждает каждая теорема о выборочном среднем и какие предположения для этого нужны?
 
 **Short answer:** LLN describes convergence of the sample mean to a constant. CLT describes the limiting distribution of the **centered and scaled** sample mean. Neither theorem says the original observations become normally distributed.
 
@@ -132,25 +132,25 @@ There is **no universal sample-size cutoff of 30**. Approximation quality depend
 | Finite variance needed in this standard statement? | No; finite absolute expectation suffices | Yes, and variance is positive |
 | Typical use | Consistency of averages | Approximate uncertainty of averages |
 
-### Practical applications and limits
+### Практическое применение и ограничения
 
-At a **fixed** parameter vector, an average of independently sampled, integrable stochastic gradients can approach the expected gradient as batch size grows. Convergence of SGD iterates additionally depends on the objective, sampling, step sizes and other assumptions. It does not follow from LLN alone.
+При **фиксированном** векторе параметров среднее независимо выбранных интегрируемых стохастических градиентов может приближаться к ожидаемому градиенту при увеличении batch size. Сходимость итераций SGD дополнительно зависит от целевой функции, способа выборки, шага обучения и других предположений. Из одного лишь закона больших чисел она не следует.
 
-Asymptotic normality of suitably averaged SGD iterates is an advanced result under additional assumptions, not a general consequence of the elementary CLT for arbitrary neural-network training.
+Асимптотическая нормальность корректно усреднённых итераций SGD — это продвинутый результат, требующий дополнительных предположений. Она не является общим следствием базовой центральной предельной теоремы для произвольного обучения нейронных сетей.
 
-For an i.i.d. sample with suitable moments, an approximate two-sided interval for a mean is:
+Для i.i.d. выборки с подходящими моментами приближённый двусторонний доверительный интервал для среднего имеет вид:
 
 $$
 \bar X\pm z_{1-\alpha/2}\frac{s}{\sqrt n}.
 $$
 
-This is not valid for every distribution at every large n. Repeated measurements, clusters and heavy tails can invalidate the usual standard-error calculation. Bootstrap also needs a resampling scheme appropriate to the data and statistic; resampling individual rows is not universally valid.
+Этот интервал не подходит автоматически для любого распределения даже при большом $n$. Повторные измерения, кластеры и тяжёлые хвосты могут сделать обычный расчёт стандартной ошибки некорректным. Для bootstrap также нужна схема ресэмплинга, подходящая данным и статистике: ресэмплинг отдельных строк подходит не всегда.
 
-**Follow-up:** A million events come from only 100 users. Can the standard error always be divided by the square root of a million? No: within-user dependence may make the effective information much smaller; consider user-level analysis or cluster resampling.
+**Вопрос для обсуждения:** миллион событий получен всего от 100 пользователей. Всегда ли можно делить стандартную ошибку на корень из миллиона? Нет: зависимость событий одного пользователя может значительно уменьшить эффективный объём информации. Рассмотрите анализ на уровне пользователей или кластерный ресэмплинг.
 
 ---
 
-## Q3 — EDA on Single Feature Dataset
+## Q3 — Исследовательский анализ данных с одним признаком (EDA)
 
 ### Metrics to Calculate For Numerical Feature:
 
@@ -201,7 +201,7 @@ If Dataset Contains Only 0s and 1s (CTR - Click-Through Rate) - this is Binary/B
 
 ---
 
-## Q4 — Correlation Types
+## Q4 — Типы корреляции
 
 | Type X | Type Y | Method to Use |
 |--------|--------|---------------|
@@ -251,7 +251,7 @@ Where:
 
 ---
 
-## Q5 — Entropy
+## Q5 — Энтропия
 
 Entropy = Measure of Uncertainty
 
@@ -350,7 +350,7 @@ Since $H(p)$ is constant (true labels), minimizing H(p,q) = minimizing KL diverg
 
 ---
 
-## Q6 — Type I and Type II Errors
+## Q6 — Ошибки I и II рода
 
 Definitions
 
@@ -421,7 +421,7 @@ $$
 
 ---
 
-## Q7 — Linear Regression
+## Q7 — Линейная регрессия
 
 Model in Matrix Form
 
@@ -474,7 +474,7 @@ $$
 *(Note: In practice, libraries often optimize Mean Squared Error $J = \frac{1}{n}\|\mathbf{y} - \mathbf{X}\boldsymbol{\beta}\|^2$ so the learning rate $\eta$ does not need scaling by $n$, which introduces a $\frac{1}{n}$ factor to the gradient.)*
 
 
-## Q8 — Regularization: L1 vs L2
+## Q8 — Регуляризация: L1 и L2
 
 Why Regularization - **without regularization, models can:**
 - Memorize training data (overfitting)
@@ -609,7 +609,7 @@ For unregularized OLS, rescaling a feature can be compensated by its coefficient
 
 ---
 
-## Q9 — Linear Regression Metrics
+## Q9 — Метрики линейной регрессии
 
 For deeper understanding: [linear regression: models, metrics and validation](lecture_02_vol_01_linear_regression.md)
 
@@ -707,164 +707,43 @@ Choose the metric before comparing candidates on the final test. Adjusted R² is
 
 ---
 
-## Q10 — Classification Algorithms
+## Q10 — Алгоритмы классификации
 
-Algorithm Comparison
+### Quick Comparison
 
+| Aspect | Logistic Regression | Decision Tree | Random Forest | Gradient Boosting | Neural Network | KNN | Naive Bayes | SVM |
+|---|---|---|---|---|---|---|---|---|
+| Training speed | Fast | Fast | Medium | Slow | Very slow | No training phase | Very fast | Slow |
+| Interpretability | High | Very high | Medium | Medium | Very low | Medium | High | Low |
+| Noise resistance | Medium | Low | High | Medium | Medium | Low | Medium | Low |
+| Data requirements | Low | Low | Medium | Medium–high | Very high | Low | Low | Medium |
 
-| Algorithm | Training Speed | Interpretability | Noise Resistance | Data Requirements |
-|-----------|---------------|------------------|------------------|-------------------|
-| Logistic Regression | Fast | High | Medium | Low |
-| Decision Tree | Fast | Very High | Low | Low |
-| Random Forest | Medium | Medium | High | Medium |
-| Gradient Boosting | Slow | Medium | Medium | Medium-High |
-| Neural Networks | Very Slow | Very Low | Medium | Very High |
-| KNN | None | Medium | Low | Low |
-| Naive Bayes | Very Fast | High | Medium | Low |
-| SVM | Slow | Low | Low | Medium |
+### Linear and Tree-Based Algorithms
 
+| Logistic Regression | Decision Tree |
+|---|---|
+| **How it works:** Models $P(y=1\mid x)$ with a sigmoid and minimizes log loss. Common regularizers: L2 shrinks coefficients, L1 encourages sparsity, and ElasticNet combines both.<br><br>**Advantages:** Interpretable log-odds coefficients; efficient for many tabular and sparse datasets; regularization helps control overfitting.<br><br>**Limitations:** Linear log-odds in supplied features; can be sensitive to outliers; scaling is often useful for optimization and regularization. Fit preprocessing on training data. Check probability calibration on held-out data.<br><br>**Best for:** Interpretable binary classification and high-dimensional sparse data. | **How it works:** Greedily splits features using criteria such as Gini $G=1-\sum p_i^2$ or entropy $H=-\sum p_i\log_2 p_i$.<br><br>**Advantages:** Easy to visualize; no feature scaling; handles numerical and categorical features; captures nonlinear relationships.<br><br>**Limitations:** Can overfit and change substantially with small data changes; cannot extrapolate; greedy splits may miss the global optimum. |
 
-### Logistic Regression
+| Random Forest | Gradient Boosting (XGBoost, LightGBM, CatBoost) |
+|---|---|
+| **How it works:** Combines many trees to reduce the variance of a single tree.<br><br>**Advantages:** Often works well with little tuning; provides feature importance; robust to outliers; can handle missing values; trees can be trained in parallel.<br><br>**Limitations:** Less interpretable than one tree; slower inference than linear models; uses more memory. | **How it works:** Builds trees sequentially, each improving the current ensemble.<br><br>**Advantages:** Often strong predictive accuracy; regularization; feature importance; common implementations handle missing values.<br><br>**Limitations:** Can overfit without tuning; sequential training is slower and less parallelizable; has many hyperparameters; less interpretable. |
 
-Advantages:
-- Highly interpretable (coefficients = log-odds)
-- Probability estimates whose calibration must be checked on held-out data
-- Robust with regularization (L1/L2)
-- Efficient for many tabular/sparse settings; a prediction costs O(p) for p features, while training cost depends on samples, features, solver and iterations
+### Instance-Based, Probabilistic and Neural Algorithms
 
-Models probability using sigmoid function:
+| Neural Network | KNN (K-Nearest Neighbors) |
+|---|---|
+| **How it works:** Learns layered nonlinear representations and can approximate complex functions.<br><br>**Advantages:** Learns features automatically; strong for unstructured data such as images, text and audio; supports transfer learning.<br><br>**Limitations:** Low interpretability; often needs more data and compute; many hyperparameters; can overfit without regularization. | **How it works:** Predicts from the labels of nearby training examples; has no explicit model-training phase.<br><br>**Advantages:** Simple, intuitive and non-parametric.<br><br>**Limitations:** Prediction can be slow, $O(n\times d)$; suffers in high dimensions; sensitive to irrelevant features and the chosen distance metric. |
 
-$$
-P(y=1|x) = \frac{1}{1 + e^{-(\beta_0 + \beta_1x_1 + ... + \beta_nx_n)}}
-$$
-
-Loss Function (Log-Loss):
-
-$$
-J(\beta) = -\frac{1}{n}\sum_{i=1}^{n}\left[y_i \log(p_i) + (1-y_i)\log(1-p_i)\right]
-$$
-
-Regularized Versions:
-- L2 (Ridge): $J(\beta) + \lambda\|\beta\|_2^2$ - shrinks coefficients, handles multicollinearity
-- L1 (Lasso): $J(\beta) + \lambda\|\beta\|_1$ - produces sparse solutions, feature selection
-- ElasticNet: $J(\beta) + \lambda_1\|\beta\|_1 + \lambda_2\|\beta\|_2^2$ - combines both
-Disadvantages:
-- Linear log-odds in the supplied features; nonlinear feature transformations can extend the model
-- Sensitive to outliers without regularization
-- Scaling is often useful for optimization and consistent regularization; learn it only from train
-
-Best For binary classification with interpretability requirements, high-dimensional sparse data
-
-### Decision Trees
-
-Splitting Criteria:
-
-- Gini: $G = 1 - \sum p_i^2$
-- Entropy: $H = -\sum p_i \log_2(p_i)$
-
-Advantages:
-- Highly interpretable (visual tree)
-- No feature scaling needed
-- Handles mixed data types (numerical and categorical)
-- Captures non-linear relationships
-
-Disadvantages:
-- Prone to overfitting (high variance)
-- Unstable (small data change = different tree)
-- Cannot extrapolate
-- Greedy algorithm (may not find global optimum)
-
-### Random Forest
-
-Advantages:
-- Reduces overfitting vs single tree (variance reduction)
-- Feature importance scores
-- Works well "out of the box"
-- Robust to outliers
-- Handles missing values
-- Parallelizable
-
-Disadvantages:
-- Less interpretable than single tree
-- Slower inference than linear models
-- Memory intensive
-
-#### Gradient Boosting (XGBoost, LightGBM, CatBoost)
-
-Advantages:
-- Often achieves best accuracy
-- Built-in regularization
-- Handles missing values
-- Feature importance
-
-Disadvantages:
-- Prone to overfitting without tuning
-- Sequential training (slower, not parallelizable)
-- Many hyperparameters to tune
-- Less interpretable
-
-### KNN (K-Nearest Neighbors)
-
-Advantages:
-- Simple, intuitive
-- No training phase
-- Non-parametric (no assumptions)
-
-Disadvantages:
-- Slow prediction O(n×d)
-- Curse of dimensionality
-- Sensitive to irrelevant features
-- Requires distance metric choice
-
-### Naive Bayes
-
-Advantages:
-- Very fast training and inference
-- Works well with small datasets
-- Good for text classification
-- Handles high dimensions well
-
-Disadvantages:
-- Strong independence assumption (rarely true)
-- Poor probability estimates
-
-### Neural Networks
-
-Advantages:
-- Universal function approximator
-- Automatic feature learning
-- State-of-the-art on unstructured data (images, text, audio)
-- Transfer learning possible
-
-Disadvantages:
-- "Black box" - low interpretability
-- Requires large datasets
-- Computationally expensive
-- Many hyperparameters
-- Prone to overfitting without regularization
-
-
-### SVM (Support Vector Machine)
-
-Advantages:
-- Effective in high dimensions
-- Memory efficient (uses only support vectors)
-- Kernel trick for non-linear boundaries
-
-Disadvantages:
-- Slow training O(n² to n³)
-- Scaling is often useful for optimization and consistent regularization; learn it only from train
-- Kernel selection is tricky
-- Not well-calibrated probabilities
-
-**Best For:** Text classification, high-dimensional data with clear margins
+| Naive Bayes | SVM (Support Vector Machine) |
+|---|---|
+| **How it works:** Applies Bayes' rule with a conditional independence assumption between features.<br><br>**Advantages:** Very fast to train and predict; useful with small or high-dimensional datasets, especially text.<br><br>**Limitations:** The independence assumption may be unrealistic; probability estimates can be poor. | **How it works:** Finds a separating boundary, with kernels allowing nonlinear boundaries.<br><br>**Advantages:** Effective in high dimensions; kernel trick supports nonlinear decision boundaries.<br><br>**Limitations:** Training can scale from $O(n^2)$ to $O(n^3)$; scaling is often useful for optimization and regularization; kernel choice can be difficult; probabilities are not well calibrated by default.<br><br>**Best for:** Text classification and high-dimensional data with clear margins. |
 
 ---
 
 
-## Q11 — Classification Metrics, Calibration and Thresholds
+## Q11 — Метрики классификации, калибровка и пороги
 
-**Question:** Which quantities evaluate ranking, probabilities and decisions at a fixed threshold?
+**Вопрос:** Какие метрики оценивают ранжирование, качество вероятностей и решения при фиксированном пороге?
 
 ### Decisions at a fixed threshold
 
@@ -903,6 +782,8 @@ ROC plots TPR against FPR. ROC-AUC is the probability that a random positive rec
 
 PR plots precision against recall. **Average Precision (AP)** aggregates precision weighted by recall increments; it differs from trapezoidal PR-AUC. Report which definition is used. PR/AP depend on positive prevalence, so a change in AP across populations can have a different interpretation from a model improvement on the same population.
 
+**Mean Average Precision (mAP)** is the arithmetic mean of AP across evaluation units, such as queries in information retrieval or classes in multiclass detection: $\mathrm{mAP}=\frac{1}{N}\sum_{i=1}^{N}\mathrm{AP}_i$. State what each unit is, whether AP is evaluated at a cutoff such as $K$, and how units with no relevant items are handled; conventions can differ.
+
 | Question | Measure / diagnostic |
 | --- | --- |
 | Rank positives above negatives | ROC-AUC; relevant low-FPR region if needed |
@@ -931,9 +812,9 @@ Choose on validation by cost or a constraint, such as maximizing recall while ch
 ---
 
 
-## Q12 — Handling Class Imbalance
+## Q12 — Работа с дисбалансом классов
 
-**Question:** A rare-event model has poor useful recall. What should you check before oversampling?
+**Вопрос:** У модели редких событий недостаточная полнота для практического применения. Что проверить перед oversampling?
 
 1. Verify label quality, prevalence, observation window, delayed outcomes and the split. Compare with constant and simple operational baselines.
 2. Inspect per-class errors, probability scores and the current threshold. A threshold of 0.5 is not automatically appropriate or inappropriate just because the class is rare.
@@ -948,7 +829,7 @@ SMOTE and undersampling are tools, not defaults. SMOTE can interpolate across un
 
 ---
 
-## Q13 — Handling Unknown Categories in Production
+## Q13 — Обработка неизвестных категорий в production
 
 Problem: Model encounters category it never saw during training.
 
@@ -1040,7 +921,7 @@ An unknown category has no learned entity embedding just because known categorie
 
 ---
 
-## Q14 — Gradient Boosting
+## Q14 — Градиентный бустинг
 
 [Gradient boosting recap](https://github.com/aleksandr-dzhumurat/ai_product_engineer/blob/main/jupyter_notebooks/vol_04_deep_dive_09_trees_boosting.ipynb)
 
@@ -1195,7 +1076,7 @@ CatBoost:
 
 ---
 
-## Q15 — Bias-Variance Tradeoff
+## Q15 — Компромисс между смещением и разбросом (bias–variance tradeoff)
 
 * [bias-variance decomposition](https://education.yandex.ru/handbook/ml/article/bias-variance-decomposition)
 * [bias-variance tradeoff explained](https://www.linkedin.com/feed/update/groupPost:961087-7266231655042838528)
@@ -1342,7 +1223,7 @@ Usually simple model (Logistic Regression, Ridge) to avoid overfitting.
 
 ---
 
-## Q16 — Recommendation Systems
+## Q16 — Рекомендательные системы
 
 Goal: Predict user preference for items not yet interacted with
 
@@ -1637,7 +1518,7 @@ No interaction is not a confirmed dislike: the user may never have seen the item
 
 ---
 
-## Q17 — Text Preprocessing (Sparse Retrieval)
+## Q17 — Предобработка текста для разреженного поиска
 
 ### Preprocessing Pipeline
 
@@ -1834,55 +1715,58 @@ Training Tricks:
 
 ---
 
-## Q19 — Vector Search
+## Q19 — Векторный поиск
 
-Map text/images/other data to dense vectors that capture semantic similarity
+Vector search retrieves items by comparing their numerical representations (vectors). An embedding model maps text, images, or other data into a vector space where useful relationships are reflected in distances or similarities.
 
-### Pretrained Models
+### 1. Retrieval Pipeline
 
-Text Embeddings:
-- Sentence-BERT (SBERT): Siamese architecture, fine-tuned BERT for sentence similarity
-- OpenAI embeddings: text-embedding-ada-002, text-embedding-3-small/large
-- BGE (BAAI General Embedding): an example family of open embedding models; compare the specific checkpoint on the task
-- E5: Multilingual, instruction-tuned
-- Cohere embed-v3: Supports task-specific compression
+A typical text retrieval system follows these steps:
 
-Multimodal:
-- CLIP: Joint text-image embedding
-- BLIP-2: Visual question answering
+1. **Prepare documents:** clean and split documents into chunks; retain IDs and metadata.
+2. **Embed documents:** encode each chunk with a document encoder.
+3. **Build an index:** store vectors and metadata in an exact or approximate nearest-neighbor index.
+4. **Embed the query:** encode the user query with a compatible query encoder.
+5. **Retrieve candidates:** apply any supported metadata filters and return the top-k nearest vectors.
+6. **Rerank and use results:** optionally rerank candidates with a more expensive model, then pass selected content to the application or an LLM.
 
+Keep the encoder, preprocessing, vector dimensions, similarity metric, and index version aligned. Replacing only the query encoder can make it incompatible with the existing document vectors even when the dimensions match.
 
-### Fine-tuning Methods
+### 2. Embedding Models and Quality
 
-Contrastive Learning: Loss encourages similar pairs close, dissimilar pairs far
+Choose an embedding model based on the task, language, data domain, latency, and deployment constraints. Examples include:
 
-Triplet Loss:
+| Use | Examples |
+|---|---|
+| Text embeddings | Sentence-BERT (SBERT), OpenAI embedding models, BGE, E5, Cohere Embed |
+| Text–image embeddings | CLIP |
+| Other multimodal tasks | Use a model trained for the specific inputs and retrieval objective |
 
-$$
-L = \max(0, d(a, p) - d(a, n) + \text{margin})
-$$
+A model name alone does not guarantee quality for a particular dataset. Evaluate retrieval on representative queries and relevance judgments.
 
-Where a=anchor, p=positive, n=negative
+#### Fine-tuning
 
-Hard Negative Mining: Select challenging negatives (high similarity but irrelevant) for better discrimination
-
-Domain Adaptation: Fine-tune on domain-specific data (medical, legal, scientific)
-
-### Distance metrics and high-dimensional geometry
-
-Euclidean distance:
+Contrastive learning trains related pairs to be close and unrelated pairs to be farther apart. One common objective is triplet loss:
 
 $$
-d_2(a,b)=\sqrt{\sum_j(a_j-b_j)^2}.
+L = \max(0, d(a,p) - d(a,n) + \text{margin}),
 $$
 
-Cosine similarity for nonzero vectors:
+where $a$ is the anchor, $p$ a positive example, and $n$ a negative example.
+
+Hard-negative mining selects challenging examples that look similar to the query but are irrelevant. Domain adaptation fine-tunes on representative domain data, such as medical, legal, or scientific text. The quality and coverage of training pairs matter.
+
+### 3. Similarity and Distance
+
+Common choices include Euclidean distance, cosine similarity, and inner product. Use the metric expected by the embedding model and index.
 
 $$
+d_2(a,b)=\sqrt{\sum_j(a_j-b_j)^2},
+\qquad
 \operatorname{cos}(a,b)=\frac{a^\top b}{\|a\|_2\|b\|_2}.
 $$
 
-Cosine lies in [−1, 1]; nonnegative values are not guaranteed for arbitrary semantic embeddings. Inner product equals cosine only after appropriate normalization. Magnitude may carry a useful signal for models trained for maximum inner product, so normalizing is a modeling choice, not always a harmless optimization.
+Cosine similarity is defined for nonzero vectors and ranges from −1 to 1. Inner product is equivalent to cosine only when vectors are normalized. Normalization can discard useful magnitude information for models trained for maximum inner product, so treat it as a modeling choice.
 
 For unit vectors:
 
@@ -1890,226 +1774,83 @@ $$
 \|a-b\|_2^2=2-2a^\top b=2-2\operatorname{cos}(a,b).
 $$
 
-Thus cosine, inner product and negative squared L2 give the same ranking on unit vectors, apart from numerical effects and ties. ANN implementations may still differ in approximation behavior.
+Thus cosine similarity, inner product, and negative squared Euclidean distance give the same ranking for unit vectors, aside from ties and numerical effects.
 
-Distance concentration can occur for particular high-dimensional distributions, sample sizes and noise structures. It is not a theorem that every 100-dimensional embedding becomes useless or that cosine automatically fixes the problem. Learned structure, intrinsic dimensionality, normalization and the retrieval objective matter.
+In high dimensions, distances can become less discriminative for some data distributions. This is not inevitable at a fixed dimension. Judge the embedding space using retrieval relevance and measured search quality; a 2D PCA, UMAP, or t-SNE visualization does not establish production retrieval quality.
 
-PCA can remove low-variance directions, including possibly useful signals; UMAP/t-SNE visualizations are not evidence that neighborhoods remain suitable for production retrieval. Measure task relevance and exact-search / ANN quality rather than choosing by a 2D picture.
+### 4. Exact Search and ANN
 
-### Follow-up: replace the query encoder only?
+**Exact search** compares the query against every vector. It provides the reference nearest neighbors but can be expensive at scale.
 
-**Case:** Deploy a new embedding model for queries but retain the old document index. Both produce 768-dimensional vectors. Is this compatible?
+**Approximate nearest-neighbor (ANN) search** examines a subset of the index to reduce latency or resource use, accepting that it may miss some exact neighbors. Compare ANN with exact search on the same vectors and queries.
 
-Not necessarily. Equal dimension does not imply a shared space. Unless the model pair was explicitly trained to be compatible, re-embed documents, version encoders/preprocessing/index together and evaluate before switching. See also Q37 for isolating ANN approximation from embedding relevance.
+Useful measures include:
 
-### Vector Databases
+- **Recall@k against exact search:** fraction of exact top-k neighbors found by ANN.
+- **Task relevance:** quality against human labels or another appropriate relevance set. High ANN recall does not prove the embeddings retrieve relevant items.
+- **System cost:** latency, memory, build time, update behavior, and throughput.
 
-| Database | Key Features | Best For |
-|----------|-------------|----------|
-| **Milvus** | Distributed, GPU support, 10+ indexes | Production, billions of vectors |
-| **Pinecone** | Fully managed, serverless | Quick deployment, no ops |
-| **Weaviate** | GraphQL API, hybrid search | Complex queries |
-| **Qdrant** | Rust-based, payload filtering | High performance, filtering |
-| **Redis Vector** | In-memory, low latency | Real-time applications |
-| **Chroma** | Embedded, developer-friendly | Prototyping, small scale |
+#### Common ANN indexes
 
-Key Capabilities:
-- CRUD operations on vectors
-- Metadata filtering
-- Hybrid search (dense + sparse)
-- Sharding and replication
-- ACID transactions (some)
+| Index | Basic idea | Typical tradeoff |
+|---|---|---|
+| **Flat** | Brute-force exact comparison | Exact results; query cost grows with the corpus |
+| **HNSW** | Navigable multi-layer proximity graph | Often fast with high recall; higher memory and build cost |
+| **IVF** | Cluster vectors and search selected partitions | Adjustable speed–recall tradeoff; requires training and can be sensitive to clustering |
+| **LSH** | Hash similar vectors into shared buckets | Supports fast candidate generation and updates; recall and hash design can be challenging |
 
-### ANN (Approximate Nearest Neighbor) Indices
+**HNSW** uses a sparse upper graph for long-range navigation and denser lower layers. Key parameters include M (graph connections), efConstruction (build search breadth), and efSearch (query search breadth). Increasing search breadth generally spends more compute to improve recall.
 
-For large datasets evalute cosine leads to a high compute costs
+**IVF** clusters vectors into partitions. At query time, it searches the nprobe closest partitions rather than the entire corpus. More probes generally improve recall at the cost of latency.
 
-#### HNSW (Hierarchical Navigable Small World)
+**LSH** uses hash functions chosen for a similarity family, such as random projections for angular similarity or MinHash for Jaccard similarity. It retrieves candidates from matching buckets, then ranks them.
 
-Multi-layer graph, $O(log n)$ average complexity
+There is no universally best index. Benchmark candidates on the actual corpus, query distribution, filters, update pattern, hardware, and latency target. For small collections, exact search may be sufficient.
 
-- Top layer: Sparse, long-range connections
-- Bottom layer: Dense, full graph
+### 5. Vector Storage and Filtering
 
+A vector database or search engine typically stores vectors alongside IDs and metadata. Capabilities to check include:
 
-Parameters:
-- M: Max connections per node (typical: 16-64)
-- efConstruction: Search depth during build (typical: 200-400)
-- efSearch: Search depth during query (typical: 100-500)
+- Vector insert, update, and delete operations
+- Metadata filtering and hybrid dense/sparse retrieval
+- Replication, sharding, and backup behavior
+- Consistency, transaction, and access-control requirements
+- Capacity, latency, and operational cost at the expected scale
 
-Search Algorithm:
-1. Start at top layer
-2. Greedily navigate to nearest neighbor
-3. Drop to next layer
-4. Repeat until bottom layer
+Examples include Milvus, Pinecone, Weaviate, Qdrant, Redis Vector, and Chroma. Compare current product capabilities and deployment requirements rather than choosing from a feature label alone.
 
-Pros:
-- Excellent recall (>95% with proper parameters)
-- Fast queries
-- Supports incremental updates
+### 6. Reducing Storage and Search Cost
 
-Cons:
-- High memory usage (stores full graph)
-- Build time can be long
+#### Dimensionality reduction
 
+PCA projects vectors onto selected components, but can discard low-variance directions that still contain useful retrieval signals. Measure relevance and recall after reduction. UMAP and t-SNE are primarily visualization tools; a 2D plot is not a substitute for retrieval evaluation.
 
-#### IVF (Inverted File Index)
+#### Quantization
 
-K-means clustering + inverted index, $O(K + nprobe × N/K)$ Complexity
+Quantization stores vectors with fewer bits than FP32. Scalar quantization maps values to a smaller numeric range; product quantization (PQ) divides vectors into subvectors and stores codebook assignments. Binary quantization stores signs and can be useful for candidate filtering followed by reranking.
 
+Compression and speed gains depend on the index and hardware. Measure recall and task relevance against an uncompressed baseline at the chosen memory and latency budget. Keep vector/index quantization distinct from LLM weight quantization: they solve different problems.
 
-Parameters:
-- **K:** Number of clusters (typical: √N to N/100)
-- **nprobe:** Clusters to search (typical: 10-100)
+### 7. Practical Checklist
 
-1. Cluster vectors into K partitions (k-means)
-2. Assign each vector to nearest cluster
-3. Create inverted index: ClusterID → VectorList
+Before shipping a vector-search change:
 
-Search: Only search top-nprobe clusters
-1. Find nprobe nearest cluster centroids to query
-2. Search only vectors in those clusters
-3. Return top-K overall
+1. Freeze and version the encoders, preprocessing, corpus, and index.
+2. Confirm query and document vectors share a compatible space and use the intended metric.
+3. Compare ANN candidates with exact search, then evaluate relevance independently.
+4. Test filters, updates, duplicates, and realistic query traffic.
+5. Measure latency, memory, throughput, and quality together.
+6. For RAG, inspect the retrieved and reranked context as well as the final answer.
 
-Pros:
-- Good recall-speed tradeoff
-- Lower memory than HNSW
-- Supports GPU acceleration
-
-Cons:
-- Requires training phase
-- Sensitive to clustering quality
-- Not ideal for updates (need retraining)
-
-
-#### LSH (Locality Sensitive Hashing)
-
-Similar vectors hash to same bucket
-
-Common LSH Families:
-- **Random projection:** For cosine similarity
-- **MinHash:** For Jaccard similarity
-- **p-stable:** For L_p distances
-
-Algorithm:
-1. Create L hash tables with K hash functions each
-2. For query, hash into all L tables
-3. Retrieve candidates from matching buckets
-4. Rank candidates
-
-Pros:
-- Sublinear query time O(N^ρ) where ρ < 1
-- Constant update time
-- Works in very high dimensions
-
-Cons:
-- Lower recall than HNSW/IVF
-- Needs many hash tables for good recall
-- Hash function design is tricky
-
-
-| Index | Recall | Speed | Memory | Build Time | Updates |
-|-------|--------|-------|--------|-----------|---------|
-| **HNSW** | Excellent | Excellent | High | Medium | Good |
-| **IVF** | Good | Good | Medium | Fast | Poor |
-| **LSH** | Moderate | Moderate | Medium | Very Fast | Excellent |
-| **Flat (Exact)** | Perfect | Slow | Low | Instant | Excellent |
-
-Guidelines:
-- Static data, best recall: HNSW
-- Dynamic data, frequent updates: LSH
-- Large scale, GPU available: IVF with GPU
-- <100K vectors: Consider flat search
-
-### Embedding Optimization Techniques
-
-#### 1. Dimensionality Reduction
-
-* PCA (Principal Component Analysis): Project to top-k principal components
-* UMAP/t-SNE: primarily exploratory neighborhood visualizations; out-of-sample behavior and retrieval quality require separate validation. No universal percentage of preserved quality follows from the target dimension.
-
-
-#### 2. Quantization
-
-Scalar quantization: INT8/INT4 instead of FP32:
-- 2-8× size reduction
-- Computation may be faster with appropriate kernels; dequantization and unsupported operations can offset gains.
-- Quality change depends on vectors, calibration, index and retrieval task; measure rather than assuming <1%.
-
-Process:
-1. Find min/max of each dimension
-2. Map range to [0, 255]
-3. Store quantization parameters
-
-Compression: 4× smaller  
-Speed: Faster dot products (int8 SIMD)  
-Quality: Evaluate against the uncompressed baseline; there is no universal bound on recall degradation.
-
-Methods:
-- Post-training quantization (PTQ)
-- Quantization-aware training (QAT)
-
-Separate embedding-index compression (for example, Faiss scalar/PQ encodings) from LLM-weight quantization tooling such as GPTQ or bitsandbytes. GGUF is a file format, not a quantization algorithm.
-
-**Product Quantization (PQ):**
-1. Split d-dimensional vector into m subvectors
-2. Quantize each subvector independently (k-means with 256 centroids)
-3. Store centroid IDs (1 byte each)
-
-Compression: d × 4 bytes → m bytes (often 32× or 64×)  
-Quality: depends on codebooks, number of subquantizers, data and search settings; measure recall/relevance at the chosen memory budget.
-
-**Binary Quantization:**
-Convert to binary: x_i → sign(x_i)
-
-Compression: 32× smaller  
-Speed: Hamming distance = POPCNT instruction  
-Quality: Significant degradation (use for filtering, then rerank)
-
-Yes, but it's not a direct one-step conversion. The typical workflow is:
-
-**PyTorch → Hugging Face format → GGUF**
-
-Here's the general process:
-
-1. **Save your PyTorch model in Hugging Face format** (safetensors or standard PyTorch bins with proper config.json)
-
-2. **Use llama.cpp conversion scripts** to convert to GGUF:
-```bash
-# Clone llama.cpp
-git clone https://github.com/ggerganov/llama.cpp
-cd llama.cpp
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Convert (example for LLaMA-style models)
-python convert_hf_to_gguf.py /path/to/your/model --outtype f16
-```
-
-3. **Optionally quantize** to reduce size:
-```bash
-./llama-quantize model.gguf model-q4_0.gguf q4_0
-```
-
-**Important caveats:**
-
-- **Architecture matters**: GGUF works best with LLaMA-based architectures (LLaMA, Mistral, Qwen, etc.). If your model uses a different architecture, you may need to check if llama.cpp supports it or modify the conversion script
-- **Not all models are sup`ported**: Check the llama.cpp documentation for supported architectures
-- **Custom architectures**: If you built a custom PyTorch model, you'd likely need to write custom conversion logic
-
-Is your model based on a standard architecture like LLaMA, or is it a custom architecture? That will determine how straightforward the conversion will be.
+**Common trap:** If RAG quality drops after switching to ANN, first compare ANN against exact search with identical embeddings, queries, filters, and corpus. Then investigate embedding relevance, filtering, reranking, context truncation, and generation separately. See Q37.
 
 **References:**
-- [Approximate Nearest Neighbor - Wikipedia](https://en.wikipedia.org/wiki/Nearest_neighbor_search)
-- [vector similarity](https://redis.io/blog/vector-similarity/)
-- [HNSW params](https://www.linkedin.com/posts/sarthakrastogi_ai-genai-aiagents-activity-7377665823470968832--0WB)
-- [DataBricks scaled vector search](https://www.databricks.com/blog/decoupled-design-billion-scale-vector-search)
-- [Qdrant](https://qdrant.tech/course/essentials/day-3/sparse-retrieval-demo/)
+- [Nearest neighbor search](https://en.wikipedia.org/wiki/Nearest_neighbor_search)
+- [Vector similarity](https://redis.io/blog/vector-similarity/)
+- [Faiss: metric types and distances](https://github.com/facebookresearch/faiss/wiki/MetricType-and-distances)
+- [Qdrant: sparse retrieval](https://qdrant.tech/course/essentials/day-3/sparse-retrieval-demo/)
 
----
-
-## Q20 — Transformers
+## Q20 — Трансформеры
 
 [transformer deep dive](cracking_llm/cracking_llm_basics.md)
 
@@ -2155,89 +1896,56 @@ Key Innovation: Replace recurrence with self-attention
 
 ---
 
-## Q21 — Temperature in LLM Sampling
+## Q21 — Температура при сэмплировании в LLM
 
-Temperature Formula
+Temperature rescales the model's next-token logits before sampling:
 
 $$
-P(x_i) = \frac{e^{z_i/\tau}}{\sum_j e^{z_j/\tau}}
+P(x_i) = \frac{e^{z_i/\tau}}{\sum_j e^{z_j/\tau}},
 $$
 
-Where:
-- z_i = logits from model
-- τ = temperature
+where $z_i$ is the logit for token $i$ and $\tau$ is the temperature.
 
-Effect of Temperature
+### What Temperature Changes
 
-τ < 1 (Low temperature):
-- Sharper distribution
-- More deterministic
-- Less creative
+| Temperature | Distribution | Typical effect |
+|---|---|---|
+| $0 < \tau < 1$ | Sharper | More likely tokens dominate; outputs are more predictable |
+| $\tau = 1$ | Unscaled | Uses the model's original softmax probabilities |
+| $\tau > 1$ | Flatter | Less likely tokens gain probability; outputs are more varied |
+| $\tau \to 0$ | Concentrates on maximum-logit token(s) | Approaches greedy selection when the maximum is unique |
 
-τ = 1:
-- Original model probabilities
-
-τ > 1 (High temperature):
-- Flatter distribution
-- More random
-- More creative
-
-τ → 0:
-- Mass concentrates on maximum-logit tokens; a unique maximum gives the greedy limit. Exact τ = 0 is not valid in the division formula: serving APIs that accept it typically implement a special greedy mode.
+Exact $\tau=0$ is invalid in the formula. APIs that accept zero typically implement a special greedy mode.
 
 ### Practical Guidelines
 
 | Temperature | Use Case |
 |-------------|----------|
-| 0.0 - 0.3 | Factual Q&A, code, math |
-| 0.4 - 0.7 | Balanced, general chat |
-| 0.8 - 1.2 | Creative writing, brainstorming |
+| 0.0–0.3 | Factual Q&A, code, math |
+| 0.4–0.7 | Balanced, general chat |
+| 0.8–1.2 | Creative writing, brainstorming |
 | 1.5+ | Experimental, highly random |
+
+These are starting points, not universal settings. Results depend on the model and the rest of the sampling configuration.
 
 ### Other Sampling Methods
 
-Top-k: Keep only k most probable tokens
+| Method | How it works | Common starting point |
+|---|---|---|
+| **Top-k** | Keep the k most probable tokens, renormalize, then sample. Truncates the low-probability tail. | $k=40$–$50$ |
+| **Top-p (nucleus)** | Keep the smallest set of tokens whose cumulative probability reaches p, renormalize, then sample. The set size adapts to the distribution. | $p=0.9$–$0.95$ |
+| **Repetition penalty** | Reduce the probability of tokens that have already appeared. | Depends on runtime and task |
+| **Frequency penalty** | Reduce probability according to how often a token has appeared in the response. | Depends on runtime and task |
+| **Presence penalty** | Reduce probability if a token has appeared at least once. | Depends on runtime and task |
 
-Algorithm:
-1. Sort tokens by probability
-2. Keep top k
-3. Renormalize
-4. Sample
-
-Effect: Eliminates long tail of unlikely tokens
-
-Typical k: 40-50
-
-
-Top-p (Nucleus): Keep smallest set with cumulative probability ≥ p
-- Adaptive to model confidence
-- Typical p = 0.9-0.95
-
-Algorithm:
-1. Sort tokens by probability
-2. Keep adding until sum ≥ p
-3. Renormalize
-4. Sample
-
-Advantage over Top-k:
-- Adaptive to confidence
-- High confidence → fewer tokens
-- Low confidence → more tokens
-
-Example:
-- High confidence: "The capital of France is ___" → nucleus ≈ 1-2 tokens
-- Low confidence: "Once upon a time ___" → nucleus ≈ 50+ tokens
-
-Repetition Penalty: Reduce probability of already-generated tokens
-Frequency Penalty: Reduce based on overall frequency in response  
-Presence Penalty: Reduce if token appeared at all
+Top-p may retain only a few tokens when the model is confident, and many more when probability is spread out. Sampling controls interact, and their application order can vary by runtime.
 
 **References:**
 - [Temperature Sampling - Hugging Face](https://huggingface.co/blog/how-to-generate)
 
 ---
 
-## Q22 — Context Window
+## Q22 — Контекстное окно
 
 Definition: Maximum number of tokens model can process
 
@@ -2325,7 +2033,7 @@ References:
 
 ---
 
-## Q23 — Tokenization: BPE
+## Q23 — Токенизация: BPE
 
 ### Byte Pair Encoding (BPE)
 
@@ -2377,7 +2085,7 @@ Used by: T5, XLNet, multilingual models
 
 ---
 
-## Q24 — GPT vs BERT
+## Q24 — GPT и BERT: сравнение
 
 ### GPT (Generative Pre-trained Transformer)
 
@@ -2465,7 +2173,7 @@ Used for:
 
 ---
 
-## Q25 — SFT, RLHF, DPO (Instruct Training)
+## Q25 — SFT, RLHF и DPO (обучение по инструкциям)
 
 ### Training Pipeline
 
@@ -2658,7 +2366,7 @@ References:
 
 ---
 
-## Q26 — LLM Inference Optimization
+## Q26 — Оптимизация инференса LLM
 
 [deep dive into LLM operations](cracking_llm/cracking_llm_ops.md)
 
@@ -2715,6 +2423,23 @@ Specialized accelerators:
 
 Distinguish artifacts from runtimes: GGUF is a model-file format; Ollama and vLLM are software for running/serving models. Check the artifact format and quantization supported by the selected runtime.
 
+#### Exporting a model to GGUF
+
+For a supported architecture, the typical path is:
+
+1. Save the model in Hugging Face format, including its configuration and weights.
+2. Convert it with the conversion script from llama.cpp.
+3. Optionally quantize the GGUF file with a quantization format supported by the target runtime.
+
+Example commands (exact script arguments and supported architectures depend on the llama.cpp version):
+
+```bash
+python convert_hf_to_gguf.py /path/to/model --outfile model-f16.gguf --outtype f16
+./llama-quantize model-f16.gguf model-q4.gguf Q4_K_M
+```
+
+Conversion is not guaranteed for every PyTorch model. The architecture and tensor layout must be supported by the converter; custom architectures may require conversion code. Check compatibility with both the converter and the intended runtime before quantizing or deploying.
+
 Optimization Stack: **Model → Quantization → Compilation → Hardware**
 
 **Example pipeline:**
@@ -2735,7 +2460,25 @@ Measure the result against a defined baseline at equal quality, input/output len
 
 ---
 
-## Q27 — ML Project Stages
+## Q27 — Этапы ML-проекта
+
+```mermaid
+flowchart TD
+    A[1. Problem definition] --> B[2. Data collection]
+    B --> C[3. EDA]
+    C --> D[4. Preprocessing]
+    D --> E[5. Feature engineering]
+    E --> F[6. Model selection]
+    F --> G[7. Training and tuning]
+    G --> H[8. Evaluation]
+    H --> I{Meets success criteria?}
+    I -- No --> E
+    I -- Yes --> J[9. Deployment]
+    J --> K[10. Monitoring]
+    K --> L{Drift or performance issue?}
+    L -- Yes --> B
+    L -- No --> K
+```
 
 ### 1. Problem Definition
 - Understand business objective
@@ -2878,7 +2621,7 @@ project/
 
 ---
 
-## Q28 — RAG (Retrieval-Augmented Generation)
+## Q28 — RAG (генерация с дополнением через поиск)
 
 
 Problems with Vanilla LLMs:
@@ -3034,7 +2777,7 @@ Check whether reranking retained the relevant passage, whether truncation remove
 
 ---
 
-## Q29 — Agents, Tool Calling, ReAct
+## Q29 — Агенты, вызов инструментов и ReAct
 
 ### What Are Agents?
 
@@ -3355,7 +3098,7 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 <a id="practical-cases"></a>
 
-## Q30 — Validation Gap: Is It Leakage?
+## Q30 — Разрыв в метриках валидации: утечка ли это?
 
 **Ситуация:** прогнозируем повторную покупку. При случайном разделении ROC-AUC = 0.92, при временном — 0.68. Это обязательно утечка? Как проверить?
 
@@ -3377,7 +3120,7 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 ---
 
-## Q31 — Same Ranking, Different Probabilities
+## Q31 — Одинаковое ранжирование, разные вероятности
 
 **Ситуация:** вероятности бинарного классификатора возвели в квадрат. Какие метрики и решения изменятся?
 
@@ -3397,7 +3140,7 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 ---
 
-## Q32 — A/B Testing and Optional Stopping
+## Q32 — A/B-тестирование и optional stopping
 
 **Ситуация:** команда ежедневно смотрела p-value и остановила A/B-тест в первый день, когда получила 0.04. Можно ли объявить победу при уровне значимости 5%?
 
@@ -3419,7 +3162,7 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 ---
 
-## Q33 — Drift Before Labels Arrive
+## Q33 — Дрифт до появления меток
 
 **Ситуация:** распределение признаков изменилось, метки приходят через месяц. Нужно ли немедленно переобучать модель?
 
@@ -3441,7 +3184,7 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 ---
 
-## Q34 — Selective Labels and the Feedback Loop
+## Q34 — Selective labels и цикл обратной связи
 
 **Ситуация:** fraud-модель обучается и оценивается только на транзакциях, проверенных аналитиками. Что не так с такой оценкой?
 
@@ -3462,7 +3205,7 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 ---
 
-## Q35 — NDCG Up, Purchases Down
+## Q35 — NDCG выросла, покупки снизились
 
 **Ситуация:** offline NDCG рекомендателя выросла, но в A/B снизились покупки. Как локализовать причину?
 
@@ -3482,7 +3225,7 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 ---
 
-## Q36 — Likes, Exposure and Multi-Armed Bandits
+## Q36 — Лайки, показы и многорукие бандиты
 
 **Ситуация:** у тега A есть 100 лайков, у B — 20. Достаточно ли этого, чтобы всегда выбирать A?
 
@@ -3503,7 +3246,7 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 ---
 
-## Q37 — ANN Search Got Faster, RAG Got Worse
+## Q37 — ANN-поиск ускорился, качество RAG ухудшилось
 
 **Ситуация:** после замены точного поиска на ANN ответы RAG ухудшились. Как понять, виноват ли индекс?
 
@@ -3523,7 +3266,7 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 ---
 
-## Q38 — Throughput Up, User Latency Worse
+## Q38 — Throughput вырос, задержка для пользователей увеличилась
 
 **Ситуация:** после увеличения batch size throughput LLM вырос, но пользователи жалуются на задержку. Почему?
 
@@ -3544,7 +3287,7 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 ---
 
-## Q39 — Tool Timeout and Duplicate Side Effects
+## Q39 — Timeout инструмента и повторные побочные эффекты
 
 **Ситуация:** агент вызвал инструмент создания заказа, получил timeout и повторил вызов. Как избежать двух заказов?
 
@@ -3566,9 +3309,9 @@ crew = Crew(agents=[researcher, writer], process="sequential")
 
 ---
 
-## Bonus Tasks
+## Расчётные задачи
 
-### Task 1: Fair Coin Predictions
+### Задача 1: Предсказания для честной монеты
 
 Dataset:
 - 1000 samples
@@ -3602,7 +3345,7 @@ Answer:
 ---
 
 
-### Task 2: Order Acceptance Probability
+### Задача 2: Вероятность принятия заказа
 
 Setup:
 - 10 drivers
@@ -3631,5 +3374,123 @@ $$
 $$
 P(\text{at least one accepts}) = 1 - 0.5^{10} = 1 - \frac{1}{1024} = \frac{1023}{1024} \approx 99.9\%
 $$
+
+---
+
+## Практические задачи по темам Q1–Q25
+
+В каждой задаче сначала попробуйте посчитать ответ самостоятельно, затем сверьтесь с решением. Числа упрощены для тренировки; в реальном проекте дополнительно проверьте предположения и способ сбора данных.
+
+### Задача 3: Сколько запросов придёт в минуту?
+
+Сервис получает в среднем 3 запроса в минуту. Предположим, что число запросов за минуту распределено по Пуассону. Какова вероятность получить не менее 4 запросов за следующую минуту?
+
+**Решение:** При $\lambda=3$:
+
+$$
+P(X\ge4)=1-P(X\le3)
+=1-e^{-3}\left(1+3+\frac{3^2}{2!}+\frac{3^3}{3!}\right)
+\approx 1-0.6472=0.3528.
+$$
+
+Вероятность — около **35.3%**. Это помогает оценить частоту коротких пиков нагрузки, но не заменяет анализ очереди, длительности запросов и зависимости между событиями. Связь: Q1.
+
+### Задача 4: Насколько убедителен результат A/B-теста?
+
+В контрольной группе из 10 000 пользователей конвертировались 500, а в тестовой группе такого же размера — 550. Посчитайте абсолютный и относительный прирост. Достаточно ли этого, чтобы объявить победу при уровне значимости 5%?
+
+**Решение:**
+
+- Контроль: $500/10\,000=5.0\%$.
+- Тест: $550/10\,000=5.5\%$.
+- Абсолютный прирост: $5.5\%-5.0\%=0.5$ процентного пункта.
+- Относительный прирост: $0.5\%/5.0\%=10\%$.
+
+Приближённая стандартная ошибка разности долей:
+
+$$
+SE\approx\sqrt{\frac{0.05(1-0.05)}{10\,000}+\frac{0.055(1-0.055)}{10\,000}}
+\approx0.00315.
+$$
+
+Тогда $z\approx0.005/0.00315=1.59$, что меньше 1.96 для двустороннего теста на уровне 5%. При этих предположениях результат **не достигает статистической значимости**; приблизительный 95%-й интервал для прироста — от −0.12 до +1.12 процентного пункта. Рост на 10% относительно базы выглядит заметно, но выборки пока недостаточно, чтобы уверенно исключить случайный шум. Связь: Q2, Q6 и Q32.
+
+### Задача 5: Что означает precision при редком событии?
+
+В выборке 20 000 транзакций мошеннические составляют 2%. При выбранном пороге модель находит 80% мошеннических транзакций, а false positive rate равен 2%. Сколько будет TP, FN, FP и TN? Каковы precision и число проверок для аналитиков?
+
+**Решение:** Всего 400 мошеннических и 19 600 легитимных транзакций.
+
+- $TP=0.80\times400=320$, $FN=400-320=80$.
+- $FP=0.02\times19\,600=392$, $TN=19\,600-392=19\,208$.
+- $\mathrm{Precision}=320/(320+392)\approx44.9\%$.
+- На ручную проверку уйдёт $TP+FP=712$ транзакций.
+
+Модель находит большинство мошеннических операций, но примерно 55% срабатываний окажутся ложными. При выборе порога нужно учитывать пропуск мошенничества и стоимость проверки ложных срабатываний. Связь: Q11–Q12.
+
+### Задача 6: Как MAE и RMSE оценивают ошибку прогноза?
+
+Модель прогнозирует дневные продажи трёх магазинов: фактические значения — 100, 120 и 80 заказов; прогнозы — 110, 115 и 65. Найдите MAE и RMSE.
+
+**Решение:** Ошибки прогноза: $10$, $-5$ и $-15$ заказов.
+
+$$
+\mathrm{MAE}=\frac{|10|+|-5|+|-15|}{3}=10,
+$$
+
+$$
+\mathrm{RMSE}=\sqrt{\frac{10^2+(-5)^2+(-15)^2}{3}}
+=\sqrt{\frac{350}{3}}\approx10.8.
+$$
+
+Типичная абсолютная ошибка составляет 10 заказов. RMSE выше MAE, поскольку сильнее штрафует большие ошибки. Какую метрику использовать, зависит от того, насколько дорого бизнесу ошибаться на больших значениях. Связь: Q9.
+
+### Задача 7: Посчитайте AP@3 и MAP@3 рекомендаций
+
+Для каждого пользователя есть два релевантных товара. Релевантность первых трёх рекомендаций:
+
+- Пользователь A: релевантный, нерелевантный, релевантный.
+- Пользователь B: нерелевантный, релевантный, релевантный.
+
+Найдите AP@3 для каждого пользователя и MAP@3 по двум пользователям. Используйте определение $AP@K=\frac{1}{\min(R,K)}\sum_{k=1}^{K}P@k\cdot rel(k)$, где $R$ — общее число релевантных товаров.
+
+**Решение:**
+
+- A: релевантные позиции 1 и 3, поэтому $AP@3=(1/1+2/3)/2=5/6\approx0.833$.
+- B: релевантные позиции 2 и 3, поэтому $AP@3=(1/2+2/3)/2=7/12\approx0.583$.
+- $MAP@3=(0.833+0.583)/2\approx0.708$.
+
+Первый пользователь получил релевантный товар сразу, поэтому его AP выше. MAP усредняет AP по пользователям; здесь каждому пользователю присвоен одинаковый вес. Связь: Q16.
+
+### Задача 8: Насколько ANN воспроизводит точный поиск?
+
+Точный поиск вернул для запроса top-3 документов $\{A,B,C\}$, а ANN — $\{A,C,D\}$. Среди всех документов релевантны $B$ и $D$. Найдите ANN Recall@3 относительно точного поиска и Precision@3 обоих результатов по экспертной разметке.
+
+**Решение:** ANN нашёл два из трёх соседей точного поиска: $\mathrm{Recall@3}=2/3\approx66.7\%$.
+
+- Точный поиск: один релевантный документ из трёх, $\mathrm{Precision@3}=1/3\approx33.3\%$.
+- ANN: один релевантный документ из трёх, $\mathrm{Precision@3}=1/3\approx33.3\%$.
+
+ANN пропустил $B$, но добавил релевантный $D$. Поэтому recall относительно exact search снизился, а измеренная релевантность top-3 не изменилась. Эти метрики отвечают на разные вопросы; оценивайте и приближение к exact search, и качество по релевантности. Связь: Q19.
+
+### Задача 9: Как температура меняет вероятности токенов?
+
+У модели три возможных следующих токена с logits $[2,1,0]$. Посчитайте softmax-вероятности при температуре $\tau=1$ и $\tau=2$. Как изменится наиболее вероятный токен?
+
+**Решение:**
+
+При $\tau=1$:
+
+$$
+\operatorname{softmax}([2,1,0])\approx[0.665,\ 0.245,\ 0.090].
+$$
+
+При $\tau=2$ logits делятся на 2:
+
+$$
+\operatorname{softmax}([1,0.5,0])\approx[0.507,\ 0.307,\ 0.186].
+$$
+
+Наиболее вероятный токен остаётся первым, но распределение становится более плоским: альтернативы получают больший шанс. Связь: Q21.
 
 ---

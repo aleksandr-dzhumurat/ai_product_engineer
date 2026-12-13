@@ -1,8 +1,8 @@
-"""Load the OCR dataset from ``DATA_DIR`` and run a grid search over
+"""Load the OCR dataset from ``COURSE_DATASETS_DIR`` and run a grid search over
 neural network architectures for binary text classification.
 
 Expects ``ocr_dataset.zip`` to be present in the directory specified by the
-``DATA_DIR`` environment variable.
+``COURSE_DATASETS_DIR`` environment variable.
 
 Runs on Apple Silicon GPU (MPS) when available, otherwise falls back to CPU.
 """
@@ -243,7 +243,8 @@ def evaluate_predictions(predicted_classes, y_true, logger, prefix=''):
 
 
 def main():
-    root_data_dir = os.getenv('DATA_DIR')
+    root_data_dir = os.getenv('COURSE_DATASETS_DIR', 'course_datasets')
+    artifacts_dir = os.getenv('DATA_DIR', 'data')
 
     ocr_dataset_df = pd.read_csv(os.path.join(root_data_dir, 'ocr_dataset.zip'), compression='zip')
     print('OCR dataset columns %s' % ocr_dataset_df.columns)
@@ -274,7 +275,7 @@ def main():
     #  мы уже  знаем, что количество фичей соответствует  количеству нейронов в слое, поэтому сохраним это число в отдельную константу
     UNIQUE_WORDS_N = test_ocr_dataset.shape[1]
 
-    log_dir = os.path.join(root_data_dir, 'logs')
+    log_dir = os.path.join(artifacts_dir, 'logs')
     os.makedirs(log_dir, exist_ok=True)
 
     # Настройка логирования в файл и консоль

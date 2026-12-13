@@ -3,6 +3,8 @@ import argparse
 import os
 from pathlib import Path
 
+from project_paths import course_datasets_dir
+
 import mlflow
 import numpy as np
 from catboost import CatBoostClassifier
@@ -48,7 +50,7 @@ def run_optimization(dataset, num_trials=12, seed=42):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--data-dir', type=Path, default=Path(os.getenv('DATA_DIR', '/opt/ml/data')))
+    parser.add_argument('--data-dir', type=Path, default=course_datasets_dir())
     parser.add_argument('--num-trials', type=int, default=12)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--user-fraction', type=float, default=0.5)

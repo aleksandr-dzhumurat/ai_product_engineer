@@ -1,9 +1,10 @@
 """Train a content-based two-tower next-item model; no training on import.
 
 The historical filename spelling `train_two_twowers.py` follows the requested CLI.
-python src/recsys/train_two_twowers.py --data-dir data/recsys_hf_dataset --device cuda
+python src/recsys/train_two_twowers.py --data-dir course_datasets/recsys_hf_dataset --device cuda
 """
 import argparse
+import os
 from collections import Counter
 import hashlib
 import json
@@ -172,8 +173,8 @@ def main():
     p.add_argument('--config', type=Path, help='JSON defaults; explicit CLI flags override')
     p.add_argument('--backend', choices=['legacy', 'pretrained'], default='legacy')
     p.add_argument('--smoke', action='store_true', help='Offline forward check without training')
-    p.add_argument('--data-dir', type=Path, default=Path('data/recsys_hf_dataset'))
-    p.add_argument('--output-dir', type=Path, default=Path('data/recsys_two_tower_model'))
+    p.add_argument('--data-dir', type=Path, default=Path(os.getenv('COURSE_DATASETS_DIR', 'course_datasets')) / 'recsys_hf_dataset')
+    p.add_argument('--output-dir', type=Path, default=Path(os.getenv('DATA_DIR', 'data')) / 'recsys_two_tower_model')
     p.add_argument('--device', choices=['cpu', 'cuda', 'mps', 'auto'], default='auto')
     p.add_argument('--epochs', type=int, default=10)
     p.add_argument('--batch-size', type=int, default=256)
@@ -192,7 +193,7 @@ def main():
     p.add_argument('--encoder-revision', default='main')
     p.add_argument('--encoder-max-tokens', type=int, default=128)
     p.add_argument('--encoder-batch-size', type=int, default=128)
-    p.add_argument('--embedding-cache', type=Path, default=Path('data/recsys_text_embeddings'))
+    p.add_argument('--embedding-cache', type=Path, default=Path(os.getenv('DATA_DIR', 'data')) / 'recsys_text_embeddings')
     p.add_argument('--hard-negatives', type=int, default=8)
     p.add_argument('--hard-pool-size', type=int, default=128)
     p.add_argument('--temperature', type=float, default=0.07)

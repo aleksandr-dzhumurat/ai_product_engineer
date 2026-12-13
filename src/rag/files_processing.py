@@ -100,7 +100,7 @@ def read_raw_data(
     limit = -1 reads all items.
     """
     if data_dir is None:
-        data_dir = Path(os.environ.get("DATA_DIR", "data"))
+        data_dir = Path(os.environ.get("COURSE_DATASETS_DIR", Path(__file__).resolve().parents[2] / "course_datasets"))
     file_path = Path(data_dir) / file_name
     res = []
     with gzip.open(file_path, "rt") as gz_file:

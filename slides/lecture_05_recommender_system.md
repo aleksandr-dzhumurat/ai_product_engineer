@@ -312,27 +312,27 @@ uv pip install --python .venv/bin/python requests beautifulsoup4 'pandas>=2.0' \
 
 ```sh
 .venv/bin/python -u src/scraping/scrape_wikiart.py \
-  --data-dir data/artworks-demo --artworks-per-artist 1
+  --data-dir course_datasets/artworks-demo --cache-dir data/artworks-demo --artworks-per-artist 1
 ```
 
-Для **полной выгрузки** запустите скрипт без ограничения по числу работ. Полная загрузка может занять несколько часов. При повторном запуске с тем же `--data-dir` скрипт использует уже скачанные страницы.
+Для **полной выгрузки** запустите скрипт без ограничения по числу работ. Полная загрузка может занять несколько часов. При повторном запуске с теми же `--data-dir` и `--cache-dir` скрипт использует уже скачанные страницы.
 
 ```sh
 .venv/bin/python -u src/scraping/scrape_wikiart.py \
-  --data-dir data/artworks --artwork-download-workers 8
+  --data-dir course_datasets/artworks --cache-dir data/artworks --artwork-download-workers 8
 ```
 
 Если у вас уже есть готовая выгрузка, скачивать заново не нужно. Для запуска UI достаточно положить три файла в один каталог: `06_artists_info.csv`, `06_content_db.csv.gz` и `06_tags_db.csv.gz`. При самостоятельном сборе они готовы после этапа 4; ждать извлечения JSON-описаний не нужно. Сами изображения скрипт не скачивает — интерфейс показывает их по ссылкам WikiArt.
 
 ### Запустить UI
 
-Если готовая выгрузка лежит в `data/artworks`, запустите из корня репозитория:
+Если готовая выгрузка лежит в `course_datasets/artworks`, запустите из корня репозитория:
 
 ```sh
-make artworks-ui WIKIART_DATA_DIR=data/artworks
+make artworks-ui WIKIART_DATA_DIR=course_datasets/artworks
 ```
 
-Если вы собрали пробную выгрузку в `data/artworks-demo`, укажите этот каталог вместо `data/artworks`. Запускайте UI после завершения этапа 4.
+Если вы собрали пробную выгрузку в `course_datasets/artworks-demo`, укажите этот каталог вместо `course_datasets/artworks`. Запускайте UI после завершения этапа 4.
 
 Команда запускает FastAPI и Streamlit. Откройте **[http://127.0.0.1:8501](http://127.0.0.1:8501)**, введите имя и нажмите **Start exploring**. Это имя демопрофиля, а не защищённая авторизация.
 

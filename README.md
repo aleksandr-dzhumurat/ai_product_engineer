@@ -1,5 +1,7 @@
 # AI Product engineer
 
+Датасеты хранятся в `course_datasets/`, модели, кэши и результаты — в `data/`. [Настройка путей и запуск](src/DATA_LAYOUT.md).
+
 Всем привет! Вы в репозитории курса AI product engineer.
 
 Who am I? Мой [linkedin](https://www.linkedin.com/in/aleksandr-dzhumurat/) и [tg: Машинист продакшна](https://t.me/locomotive_production_driver), где я пишу о продуктовом ML

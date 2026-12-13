@@ -1,5 +1,6 @@
 jupyter
 numpy
+Pillow
 catboost
 seaborn
 plotly
@@ -16,6 +17,7 @@ boto3==1.35
 python-dotenv>=1.1.0
 scikit-learn
 statsmodels
+psycopg2-binary
 umap-learn
 PyYAML==6.0.1
 # data processing

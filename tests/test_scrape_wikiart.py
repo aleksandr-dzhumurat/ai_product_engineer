@@ -173,7 +173,7 @@ class WikiArtPipelineTest(unittest.TestCase):
                 patch.object(scrape_wikiart, 'extract_artworks_descriptions', side_effect=extract),
                 patch.object(scrape_wikiart, 'get_artworks_raw_html', wraps=scrape_wikiart.get_artworks_raw_html) as download,
             ):
-                report = scrape_wikiart.pipeline(data, artwork_download_workers=8)
+                report = scrape_wikiart.pipeline(data, cache_dir=data, artwork_download_workers=8)
 
             self.assertEqual(download.call_args.kwargs['num_workers'], 8)
             self.assertNotIn(f'{artist_url}/study', [call.args[0] for call in request.call_args_list])

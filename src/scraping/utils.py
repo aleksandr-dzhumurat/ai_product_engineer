@@ -65,12 +65,18 @@ def canonical(url: str, strip_query: bool = True) -> str:
 def configure_logging() -> None:
     """Call once at module import time in each script. Callers still use
     their own `logging.getLogger(__name__)` - this only sets the shared
-    format/level so log lines look the same across both scripts."""
+    format/level so log lines look the same across both scripts, and attaches
+    the Grafana Cloud Loki OTLP handler when GRAFANA_LOGS_TOKEN is set."""
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
+    try:
+        from metrics import configure_otlp_logging
+    except ImportError:
+        from src.scraping.metrics import configure_otlp_logging
+    configure_otlp_logging(level=logging.INFO)
 
 
 def append_run(journal_path: Path = DEFAULT_JOURNAL_PATH, **fields) -> None:

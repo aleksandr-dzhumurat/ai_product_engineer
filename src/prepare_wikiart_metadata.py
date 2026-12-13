@@ -4,6 +4,7 @@ python src/prepare_wikiart_metadata.py
 Upload the resulting folder only after reviewing README.md and quality_report.json.
 """
 import argparse
+import os
 from collections import Counter
 import json
 from pathlib import Path
@@ -93,7 +94,7 @@ strings. IDs come from local source filenames; dates remain unparsed source text
 ```python
 from datasets import load_dataset
 
-ds = load_dataset("json", data_files="data/wikiart_hf_metadata/train.jsonl", split="train")
+ds = load_dataset("json", data_files="course_datasets/wikiart_hf_metadata/train.jsonl", split="train")
 ```
 
 After uploading, use `load_dataset("OWNER/REPOSITORY")`.
@@ -118,7 +119,7 @@ Replace `OWNER/REPOSITORY` below. This command creates a private dataset reposit
 
 ```bash
 hf repo create OWNER/REPOSITORY --repo-type dataset --private
-hf upload OWNER/REPOSITORY data/wikiart_hf_metadata . --repo-type dataset
+hf upload OWNER/REPOSITORY course_datasets/wikiart_hf_metadata . --repo-type dataset
 ```
 
 The folder contains only the exported JSONL, this card and the quality report;
@@ -133,8 +134,8 @@ raw HTML, credentials and unrelated local files are not included.
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', type=Path, default=Path('data/artworks/artworks_json'))
-    parser.add_argument('--output', type=Path, default=Path('data/wikiart_hf_metadata'))
+    parser.add_argument('--source', type=Path, default=Path(os.getenv('COURSE_DATASETS_DIR', 'course_datasets')) / 'artworks/artworks_json')
+    parser.add_argument('--output', type=Path, default=Path(os.getenv('COURSE_DATASETS_DIR', 'course_datasets')) / 'wikiart_hf_metadata')
     args = parser.parse_args()
     report = prepare(args.source, args.output)
     print(json.dumps({'output': str(args.output), 'counts': report['counts'],
